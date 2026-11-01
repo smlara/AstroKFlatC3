@@ -9,7 +9,7 @@ Estado: prueba de concepto. La tira es de **5 V** y sale del buck de la placa (1
 
 | GPIO | Señal | Nota |
 |------|-------|------|
-| 5 | PWM al MOSFET | antes STEP; 20 kHz, 10 bits |
+| 5 | PWM al módulo XY-MOS | antes STEP; 15,6 kHz, 10 bits |
 | 8 / 9 | SDA / SCL | OLED 128x64 |
 | 1 / 3 / 0 | Encoder CLK / DT / SW | |
 
@@ -21,7 +21,7 @@ Estado: prueba de concepto. La tira es de **5 V** y sale del buck de la placa (1
 ## Pendiente
 
 - Medir el consumo de la tira frente al buck y a la pista de 5 V (0,254 mm, ~1 A).
-- MOSFET de nivel lógico a 3,3 V en el cableado de prueba.
+- Comprobar que el XY-MOS conmuta bien con la señal de 3,3 V del C3 (con el Nano recibía 5 V).
 - Driver ASCOM `CoverCalibrator` / INDI.
 
 ## Compilar

@@ -7,7 +7,7 @@ Alnitak::Alnitak(uint8_t pin) : _pin(pin), _brightness(0), _isOn(false), _len(0)
 }
 
 void Alnitak::begin() {
-    // LEDC del C3: 20 kHz, 10 bits. El brillo (0-255) se escala a 0-1023.
+    // LEDC del C3: 15,625 kHz, 10 bits. El brillo (0-255) se escala a 0-1023.
     // Core Arduino 2.x: el canal se elige a mano.
     ledcSetup(PWM_CHANNEL, PWM_FREQ_HZ, PWM_BITS);
     ledcAttachPin(_pin, PWM_CHANNEL);
