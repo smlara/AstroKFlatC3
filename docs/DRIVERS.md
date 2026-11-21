@@ -44,7 +44,7 @@ Decision (2026-11-02): el panel puede llevar una tapa movida por un **servo**. U
   - Al recibir `>O` la luz se apaga antes de mover el servo.
   - Al cerrarse la tapa la luz **se queda apagada**, esperando un `>L` explicito; el brillo guardado se conserva.
   - El mismo bloqueo vale para el encoder/pulsador: no enciende la luz con la tapa abierta.
-- **Parada de emergencia (decidido)**: obligatoria. Alnitak no tiene comando de parada, asi que es una **extension propia `>H`** (`*H99000`): corta los pulsos al servo, desconecta su alimentacion (MOSFET de GPIO7) y deja la tapa en estado "desconocida" (C=0) con la luz apagada. Un equipo Flip-Flat real ignora `>H` (sin respuesta), por eso el driver solo lo envia al detectar nuestro firmware (por ejemplo, version de `>V` o una respuesta a `>H`). Tambien para a mano: pulsar el encoder mientras la tapa se mueve. Tras una parada, el siguiente `>O`/`>C` mueve desde donde este.
+- **Parada de emergencia (decidido)**: obligatoria. Alnitak no tiene comando de parada, asi que es una **extension propia `>H`** (`*H99000`): corta los pulsos al servo, deja de enviarle pulsos (el servo queda sin fuerza; el corte de alimentacion con MOSFET en GPIO10 es opcional y no esta en el prototipo) y deja la tapa en estado "desconocida" (C=0) con la luz apagada. Un equipo Flip-Flat real ignora `>H` (sin respuesta), por eso el driver solo lo envia al detectar nuestro firmware (por ejemplo, version de `>V` o una respuesta a `>H`). Tambien para a mano: pulsar el encoder mientras la tapa se mueve. Tras una parada, el siguiente `>O`/`>C` mueve desde donde este.
 - El servo no tiene realimentacion: la posicion de la tapa se *estima* por el ultimo comando y un tiempo de recorrido. Tras un reset no se conoce, y no se debe mover el servo al arrancar (solo se engancha al primer `>O`/`>C`).
 
 ## Identificacion del equipo (sondeo de puertos)
@@ -133,7 +133,7 @@ El protocolo sigue siendo el estandar Alnitak (los drivers valen tambien con un 
 1. `Serial.flush()` tras cada respuesta si hace falta (ver arriba).
 2. **Tapa con servo**: lectura del jumper de tapa al arrancar (id 19 / 99), servo por LEDC a 50 Hz en un canal >= 2 (en el C3 los canales 0 y 1 comparten timer, y el canal 0 ya lleva los 15,6 kHz de la tira), `>O`/`>C`/`>H` (parada), estado de `>S` ampliado, luz apagada con la tapa abierta o en movimiento y sin reencenderse al cerrar, servo enganchado solo al moverse (se suelta al llegar, para que no vibre ni consuma), OLED con el estado de la tapa y el encoder/pulsador para abrir/cerrar a mano.
 3. Subir `custom_version` (0.1.0 -> 0.2.0) cuando el firmware este probado en placa.
-4. Pendientes de hardware que **no** dependen de los drivers pero los condicionan: XY-MOS con 3,3 V, consumo de la tira y del servo con alimentacion USB (ver CLAUDE.md).
+4. Pendientes de hardware que **no** dependen de los drivers pero los condicionan: consumo del panel y del servo con alimentacion USB. (El XY-MOS ya se ha probado: conmuta con los 3,3 V del C3.)
 
 Una extension tipo `:CG#`/`:UB#` (config y actualizacion por USB) queda fuera: el panel no tiene configuracion que guardar ni WiFi.
 
@@ -142,7 +142,7 @@ Una extension tipo `:CG#`/`:UB#` (config y actualizacion por USB) queda fuera: e
 | Fase | Contenido | Sale con |
 |---|---|---|
 | 0 | Probar el firmware en placa: PWM con XY-MOS a 3,3 V, brillo/parpadeo, consumo de la tira **con alimentacion USB**, protocolo con DTR/RTS (terminal o script) | Firmware validado (prerrequisito de todo) |
-| 1 | Hardware de la tapa: soldar bloques de conexion donde iba el TMC, jumper de tapa, servo, alimentacion y condensador; elegir pines (ver CLAUDE.md) | Servo moviendose desde un sketch de prueba |
+| 1 | Hardware de la tapa: soldar bloques de conexion donde iba el TMC, jumper de tapa, servo, alimentacion y condensador; pines segun `docs/cableado.png` | Servo moviendose desde un sketch de prueba |
 | 2 | Firmware de la tapa (`>O`, `>C`, `>S` ampliado, luz apagada al mover, angulos y tiempos calibrados, OLED/encoder) + `tools/probar_protocolo.py` + `flush` | Protocolo (con y sin tapa) verificado desde PC |
 | 3 | Driver ASCOM minimo: `DeviceLink` con DTR/RTS + `CoverCalibrator.cs` + perfil de puerto + dialogo simple. Compilar, registrar a mano con RegAsm | Conform sin errores; N.I.N.A. enciende y regula el panel |
 | 4 | App independiente, auto-deteccion de puerto (`>P`), i18n es/en, instalador Inno, `build.ps1`, README de usuario | `AstroKPanel-Setup-<v>.exe` en `bin\` |
@@ -158,5 +158,5 @@ Orden: la fase 0 va primero (y puede hacerse sin servo; el hardware de la tapa s
 - Publicacion: decidido, va en la seccion de flats de astrok.eu que ya existe (falta ver si `fw.php` debe listar el instalador).
 - Jumper de tapa: decidido, GPIO4 con `INPUT_PULLUP` como el selector del rotador (LOW = con tapa).
 - Como distingue el driver nuestro firmware de un Flip-Flat real para enviar `>H` (el estandar no lo tiene).
-- Alimentacion USB: ver CLAUDE.md (unos 50 cm de tira deberian caber en un puerto de 900 mA; falta medir).
+- Alimentacion: un solo cable USB; el 5 V de potencia sale de los pines 3 y 2 de `REG` (probado con el panel EL). Falta medir el consumo con el servo.
 - ProgID definitivo (`ASCOM.AstroK.CoverCalibrator` propuesto).
