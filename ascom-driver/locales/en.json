@@ -1,0 +1,15 @@
+{
+  "ventana.titulo": "AstroK Panel - Setup",
+  "ventana.idioma": "Language:",
+  "ventana.aceptar": "OK",
+  "ventana.cancelar": "Cancel",
+  "panel.puerto": "COM port:",
+  "panel.buscar": "Search",
+  "panel.buscando": "Searching for AstroK panels...",
+  "panel.encontrados": "Panels found: {0}",
+  "panel.ninguno": "No panel found. Check the USB cable and that no other program is using it.",
+  "panel.tapa": "cover",
+  "msg.sinPuerto": "No COM port selected. Open the driver setup.",
+  "msg.desconectaAntes": "Disconnect the panel before opening the setup.",
+  "msg.tapaNoCerrada": "The light can only be turned on with the cover closed and stopped."
+}

@@ -1,0 +1,15 @@
+{
+  "ventana.titulo": "AstroK Panel - Configuración",
+  "ventana.idioma": "Idioma:",
+  "ventana.aceptar": "Aceptar",
+  "ventana.cancelar": "Cancelar",
+  "panel.puerto": "Puerto COM:",
+  "panel.buscar": "Buscar",
+  "panel.buscando": "Buscando paneles AstroK...",
+  "panel.encontrados": "Paneles encontrados: {0}",
+  "panel.ninguno": "No se ha encontrado ningún panel. Comprueba el cable USB y que no lo esté usando otro programa.",
+  "panel.tapa": "tapa",
+  "msg.sinPuerto": "No hay puerto COM elegido. Abre la configuración del driver.",
+  "msg.desconectaAntes": "Desconecta el panel antes de abrir la configuración.",
+  "msg.tapaNoCerrada": "La luz solo se puede encender con la tapa cerrada y parada."
+}
