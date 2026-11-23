@@ -45,7 +45,9 @@ Decision (2026-11-02): el panel puede llevar una tapa movida por un **servo**. U
   - Al cerrarse la tapa la luz **se queda apagada**, esperando un `>L` explicito; el brillo guardado se conserva.
   - El mismo bloqueo vale para el encoder/pulsador: no enciende la luz con la tapa abierta.
 - **Parada de emergencia (decidido)**: obligatoria. Alnitak no tiene comando de parada, asi que es una **extension propia `>H`** (`*H99000`): corta los pulsos al servo, deja de enviarle pulsos (el servo queda sin fuerza; el corte de alimentacion con MOSFET en GPIO10 es opcional y no esta en el prototipo) y deja la tapa en estado "desconocida" (C=0) con la luz apagada. Un equipo Flip-Flat real ignora `>H` (sin respuesta), por eso el driver solo lo envia al detectar nuestro firmware (por ejemplo, version de `>V` o una respuesta a `>H`). Tambien para a mano: pulsar el encoder mientras la tapa se mueve. Tras una parada, el siguiente `>O`/`>C` mueve desde donde este.
-- El servo no tiene realimentacion: la posicion de la tapa se *estima* por el ultimo comando y un tiempo de recorrido. Tras un reset no se conoce, y no se debe mover el servo al arrancar (solo se engancha al primer `>O`/`>C`).
+- El servo no tiene realimentacion: la posicion es la ultima ordenada. Se guarda en flash, porque abrir el puerto reinicia el C3; un reinicio a mitad de movimiento deja la tapa en "desconocida". El servo no se mueve al arrancar y se suelta 0,5 s despues de llegar.
+- Implementado en el firmware 0.2.0 y probado en placa con un servo de 270 grados (cerrada 2500 us, abierta 500 us); falta probar la parada con el encoder. Con tapa arranca con la luz apagada.
+- **Calibracion** (extensiones propias): `>U1500` mueve el servo a ese pulso en us (500-2500); `>Q1` guarda la posicion actual como cerrada y `>Q2` como abierta; `>Q` lee. Las tres contestan `*Q99pulso,cerrada,abierta`. Sin calibrar, `>O`/`>C` no mueven y C pasa a 3.
 
 ## Identificacion del equipo (sondeo de puertos)
 

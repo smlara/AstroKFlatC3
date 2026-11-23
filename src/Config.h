@@ -33,4 +33,18 @@
 #define PWM_BITS 10
 #define PWM_CHANNEL 0
 
+// Tapa con servo. Jumper MODE1 puesto (LOW) = con tapa.
+#define PIN_SERVO 6         // antes DIR
+#define PIN_COVER_JUMPER 4
+
+// Los canales LEDC 0 y 1 comparten timer (y el 0 es el panel): el servo va en el 2.
+#define SERVO_CHANNEL 2
+#define SERVO_FREQ_HZ 50
+#define SERVO_BITS 14
+
+#define SERVO_MIN_US 500
+#define SERVO_MAX_US 2500
+#define SERVO_SPEED_US_S 300    // rampa, en us de pulso por segundo
+#define SERVO_SETTLE_MS 500     // tiempo con pulsos al llegar, antes de soltar el servo
+
 #endif

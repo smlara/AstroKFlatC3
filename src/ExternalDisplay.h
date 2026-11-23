@@ -15,7 +15,7 @@ class ExternalDisplay
 public:
     ExternalDisplay();
     void begin();
-    void update(int brightness, int increment, bool isOn);
+    void update(int brightness, int increment, bool isOn, const char* cover);
     void showWelcome(String title, String version);
 
 private:

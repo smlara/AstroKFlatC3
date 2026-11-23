@@ -21,7 +21,7 @@ void ExternalDisplay::begin()
     display.display();
 }
 
-void ExternalDisplay::update(int brightness, int increment, bool isOn)
+void ExternalDisplay::update(int brightness, int increment, bool isOn, const char* cover)
 {
     if (!_enabled)
         return;
@@ -43,6 +43,8 @@ void ExternalDisplay::update(int brightness, int increment, bool isOn)
     }
 
     display.setTextSize(1);
+    display.setCursor(0, 56);
+    display.print(cover);
     display.setCursor(94, 56);
     display.print(F("[x"));
     display.print(increment);

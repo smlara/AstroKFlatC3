@@ -1,7 +1,7 @@
 #include "Alnitak.h"
 #include "Config.h"
 
-Alnitak::Alnitak(uint8_t pin) : _pin(pin), _brightness(0), _isOn(false), _len(0)
+Alnitak::Alnitak(uint8_t pin, Cover& cover) : _pin(pin), _cover(cover), _brightness(0), _isOn(false), _len(0)
 {
     memset(_line, 0, sizeof(_line));
 }
@@ -38,12 +38,14 @@ void Alnitak::process()
 void Alnitak::processCommand(char cmd, const char* data)
 {
     int val = atoi(data);
-    char temp[16];
+
+    // Sin tapa, sus comandos no existen: no se contestan.
+    if (!_cover.isPresent() && strchr("OCHUQ", cmd)) return;
 
     switch (cmd)
     {
     case 'P':
-        Serial.print("*P19000\n");
+        reply('P', 0);
         break;
 
     case 'S':
@@ -51,20 +53,17 @@ void Alnitak::processCommand(char cmd, const char* data)
         break;
 
     case 'J':
-        snprintf(temp, sizeof(temp), "*J19%03d\n", _brightness);
-        Serial.print(temp);
+        reply('J', _brightness);
         break;
 
     case 'L':
-        _isOn = true;
-        updatePWM();
-        Serial.print("*L19000\n");
+        turnOn();
+        reply('L', 0);
         break;
 
     case 'D':
-        _isOn = false;
-        updatePWM();
-        Serial.print("*D19000\n");
+        turnOff();
+        reply('D', 0);
         break;
 
     case 'B':
@@ -72,12 +71,50 @@ void Alnitak::processCommand(char cmd, const char* data)
             _brightness = val;
         }
         updatePWM();
-        snprintf(temp, sizeof(temp), "*B19%03d\n", _brightness);
-        Serial.print(temp);
+        reply('B', _brightness);
         break;
 
     case 'V':
-        Serial.print("*V19001\n");
+        reply('V', 1);
+        break;
+
+    case 'O':
+        // La luz se apaga siempre, y antes de mover el servo.
+        turnOff();
+        _cover.open();
+        reply('O', 0);
+        break;
+
+    case 'C':
+        // Si ya esta cerrada no se toca la luz.
+        if (_cover.getState() != COVER_CLOSED) turnOff();
+        _cover.close();
+        reply('C', 0);
+        break;
+
+    // Extensiones propias, fuera del protocolo Alnitak
+    case 'H':   // parada de emergencia
+        _cover.halt();
+        turnOff();
+        reply('H', 0);
+        break;
+
+    case 'U':   // calibracion: mover a un pulso en us
+        if (val >= SERVO_MIN_US && val <= SERVO_MAX_US) {
+            turnOff();
+            _cover.jog(val);
+        }
+        sendCalibration();
+        break;
+
+    case 'Q':   // calibracion: >Q lee, >Q1 guarda cerrada, >Q2 guarda abierta
+        if (val == 1) {
+            _cover.saveClosed();
+        } else if (val == 2) {
+            turnOff();
+            _cover.saveOpen();
+        }
+        sendCalibration();
         break;
 
     default:
@@ -85,12 +122,34 @@ void Alnitak::processCommand(char cmd, const char* data)
     }
 }
 
+void Alnitak::reply(char cmd, int val)
+{
+    char temp[16];
+    snprintf(temp, sizeof(temp), "*%c%d%03d\n", cmd, _cover.isPresent() ? 99 : 19, val);
+    Serial.print(temp);
+    // El USB nativo del C3 puede retener una respuesta corta hasta la siguiente.
+    Serial.flush();
+}
+
 void Alnitak::sendStatus()
 {
-    // *SidMLC: id 19, M motor (0), L luz (0/1), C tapa (0)
-    char statusStr[16];
-    snprintf(statusStr, sizeof(statusStr), "*S190%d0\n", _isOn ? 1 : 0);
-    Serial.print(statusStr);
+    // *SidMLC: M motor (0/1), L luz (0/1), C tapa (ver CoverState; 0 sin tapa)
+    reply('S', (_cover.isMoving() ? 100 : 0) + (_isOn ? 10 : 0) + (int)_cover.getState());
+}
+
+void Alnitak::sendCalibration()
+{
+    // *Q99pulso,cerrada,abierta en us (0 = sin definir)
+    char temp[32];
+    snprintf(temp, sizeof(temp), "*Q99%d,%d,%d\n", _cover.getPulse(), _cover.getClosedPulse(),
+             _cover.getOpenPulse());
+    Serial.print(temp);
+    Serial.flush();
+}
+
+bool Alnitak::isLightAllowed() {
+    // Con tapa, la luz solo se enciende con ella cerrada y quieta.
+    return !_cover.isPresent() || (!_cover.isMoving() && _cover.getState() == COVER_CLOSED);
 }
 
 void Alnitak::updatePWM() {
@@ -118,7 +177,7 @@ bool Alnitak::isOn() {
 }
 
 void Alnitak::turnOn() {
-    if (!_isOn) {
+    if (!_isOn && isLightAllowed()) {
         _isOn = true;
         updatePWM();
     }

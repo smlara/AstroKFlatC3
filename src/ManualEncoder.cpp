@@ -36,6 +36,14 @@ int ManualEncoder::getIncrement() {
     return _incrementStep;
 }
 
+bool ManualEncoder::isPressed() {
+    return _isPressed;
+}
+
+void ManualEncoder::cancelPress() {
+    _actionTaken = true;
+}
+
 int ManualEncoder::getDelta()
 {
     // --- Button polling ---

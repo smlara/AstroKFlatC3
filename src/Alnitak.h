@@ -2,11 +2,13 @@
 #define ALNITAK_H
 
 #include <Arduino.h>
+#include "Cover.h"
 
-// Panel de flats con el protocolo Alnitak/Flat-Man (id 19) por USB serie.
+// Panel de flats con el protocolo Alnitak/Flat-Man por USB serie: id 19, o 99
+// (Flip-Flat) si lleva tapa.
 class Alnitak {
 public:
-    explicit Alnitak(uint8_t pin);
+    Alnitak(uint8_t pin, Cover& cover);
     void begin();
     void process();
 
@@ -18,6 +20,7 @@ public:
 
 private:
     uint8_t _pin;
+    Cover& _cover;
     uint8_t _brightness;
     bool _isOn;
 
@@ -25,7 +28,10 @@ private:
     uint8_t _len;
 
     void processCommand(char cmd, const char* data);
+    void reply(char cmd, int val);
     void sendStatus();
+    void sendCalibration();
+    bool isLightAllowed();
     void updatePWM();
 };
 

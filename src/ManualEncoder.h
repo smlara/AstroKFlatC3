@@ -21,6 +21,10 @@ public:
 
     int getIncrement();
 
+    // Parada de emergencia: estado del pulsador, y descartar la pulsacion en curso.
+    bool isPressed();
+    void cancelPress();
+
 private:
     uint8_t _clk, _dt, _sw;
 
