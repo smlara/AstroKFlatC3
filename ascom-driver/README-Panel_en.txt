@@ -38,6 +38,17 @@ It has to be done once; it is stored in the device itself.
 The board does not sense the real cover position: it remembers the last one
 it was sent to. If you move it by hand or a cable comes loose, it cannot tell.
 
+UPDATING THE FIRMWARE
+---------------------
+In the application, Firmware tab: "Check for updates" asks astrok.eu and
+tells you when there is a newer version for your panel. You can
+also flash an astrokpanel_*.bin file with its original name. If something
+fails half-way, the panel keeps its previous firmware. The cover does not
+move and its calibration is kept.
+
+A panel with firmware older than 1.0.0 has to be flashed once over USB with
+PlatformIO; after that it updates from here.
+
 REQUIREMENTS
 ------------
 - Windows with .NET Framework 4.8.1.

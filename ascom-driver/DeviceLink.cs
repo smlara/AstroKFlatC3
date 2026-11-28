@@ -53,6 +53,17 @@ namespace ASCOM.AstroK
         /// <summary>Firmware propio: entiende >H. Un Flip-Flat comercial no contesta.</summary>
         public bool TieneExtensiones { get; private set; }
 
+        /// <summary>
+        /// Lo que contesta >I (firmware 1.0.0 o posterior): versión, variante
+        /// (hoy solo EL) y chip (5 = ESP32-C3). Sin >I, vacío y -1: ese equipo no
+        /// se puede actualizar desde la app.
+        /// </summary>
+        public string VersionFirmware { get; private set; }
+        public string Variante { get; private set; }
+        public int ChipId { get; private set; }
+
+        public bool Actualizable { get { return ChipId >= 0; } }
+
         /// <summary>Abre el puerto y espera a que conteste un panel. Si no, lo suelta.</summary>
         public void Open(string comPort)
         {
@@ -109,7 +120,22 @@ namespace ASCOM.AstroK
             _port.DiscardInBuffer();
 
             TieneTapa = id == IdConTapa;
-            TieneExtensiones = TieneTapa && Intentar("Q", TimeoutMs) != null;
+
+            VersionFirmware = "";
+            Variante = "";
+            ChipId = -1;
+            string ident = Intentar("I", TimeoutMs);
+            string[] partes = ident != null && ident.Length > 2 ? ident.Substring(2).Split(';') : new string[0];
+            int chip;
+            if (partes.Length == 3 && int.TryParse(partes[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out chip))
+            {
+                VersionFirmware = partes[0];
+                Variante = partes[1];
+                ChipId = chip;
+            }
+
+            // Un firmware con >I es nuestro y ya sabe >H; uno anterior, se pregunta.
+            TieneExtensiones = TieneTapa && (Actualizable || Intentar("Q", TimeoutMs) != null);
         }
 
         public void Close()
@@ -209,6 +235,105 @@ namespace ASCOM.AstroK
         public void CerrarTapa() { Query("C"); }
 
         public void PararTapa() { Query("H"); }
+
+        // ---- Actualización de firmware (>W, ver FirmwareUpdate.h del firmware) ----
+
+        private const int Trozo = 1024;
+        private const int ReintentosPorTrozo = 5;
+
+        /// <summary>
+        /// Graba la imagen en la partición OTA libre y reinicia el equipo con
+        /// ella. Si algo falla se cancela y el equipo sigue con su firmware:
+        /// hasta >WE no se cambia la partición de arranque. Todo va dentro del
+        /// lock, para que ninguna consulta se cuele entre un trozo y su respuesta.
+        /// Al volver, el equipo se está reiniciando y hay que cerrar el puerto.
+        /// </summary>
+        public void ActualizarFirmware(byte[] imagen, Action<int, int> progreso)
+        {
+            string md5;
+            using (var h = System.Security.Cryptography.MD5.Create()) md5 = Catalogo.Hex(h.ComputeHash(imagen));
+
+            lock (_lock)
+            {
+                if (_port == null || !_port.IsOpen) throw new System.InvalidOperationException("Port closed");
+                try
+                {
+                    PedirOk("WB" + imagen.Length.ToString(CultureInfo.InvariantCulture) + "," + md5, 3000);
+
+                    int offset = 0;
+                    while (offset < imagen.Length)
+                    {
+                        int n = Math.Min(Trozo, imagen.Length - offset);
+                        EnviarTrozo(imagen, offset, n, ref offset);
+                        if (progreso != null) progreso(offset, imagen.Length);
+                    }
+
+                    // >WE comprueba el MD5 de toda la imagen antes de contestar.
+                    PedirOk("WE", 15000);
+                }
+                catch
+                {
+                    try { _port.DiscardInBuffer(); _port.Write(">WA\n"); } catch { }
+                    throw;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Si un trozo se queda sin respuesta, se pregunta con >WS cuánto lleva
+        /// escrito el equipo y se sigue desde ahí.
+        /// </summary>
+        private void EnviarTrozo(byte[] imagen, int inicio, int n, ref int offset)
+        {
+            string orden = "WD" + inicio.ToString("X", CultureInfo.InvariantCulture) + "," +
+                           Convert.ToBase64String(imagen, inicio, n);
+            for (int intento = 1; ; intento++)
+            {
+                string r = RespuestaW(orden, 3000);
+                if (r == "OK") { offset = inicio + n; return; }
+                if (r != null && r.StartsWith("ER:") && r != "ER:BASE64")
+                    throw new System.InvalidOperationException("Firmware update rejected by the device: " + r.Substring(3));
+                if (intento >= ReintentosPorTrozo)
+                    throw new TimeoutException("No answer from the device at offset 0x" + inicio.ToString("X"));
+
+                int escrito;
+                string s = RespuestaW("WS", 2000);
+                if (s != null && int.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out escrito))
+                {
+                    if (escrito > inicio) { offset = escrito; return; }   // llegó; se perdió el OK
+                    if (escrito < inicio)
+                        throw new System.InvalidOperationException("Device is behind: 0x" + escrito.ToString("X"));
+                }
+            }
+        }
+
+        private void PedirOk(string orden, int timeoutMs)
+        {
+            string r = RespuestaW(orden, timeoutMs);
+            if (r != "OK")
+                throw new System.InvalidOperationException("Firmware update rejected by the device: " +
+                    (r == null ? "no answer" : r.StartsWith("ER:") ? r.Substring(3) : r));
+        }
+
+        /// <summary>Lo que sigue a "*W", o null si no llega a tiempo.</summary>
+        private string RespuestaW(string orden, int timeoutMs)
+        {
+            _port.DiscardInBuffer();
+            _port.Write(">" + orden + "\n");
+            DateTime limite = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (true)
+            {
+                int queda = (int)(limite - DateTime.UtcNow).TotalMilliseconds;
+                if (queda <= 0) return null;
+                try
+                {
+                    _port.ReadTimeout = queda;
+                    string linea = _port.ReadLine().Trim();
+                    if (linea.StartsWith("*W")) return linea.Substring(2);
+                }
+                catch (TimeoutException) { return null; }
+            }
+        }
 
         // ---- Calibración (solo con TieneExtensiones) ----
 

@@ -4,17 +4,19 @@
 #include "Alnitak.h"
 #include "ManualEncoder.h"
 #include "ExternalDisplay.h"
+#include "FirmwareUpdate.h"
 
 /*
- * Cableado: ver Config.h. MOSFET de la tira en GPIO5, OLED en GPIO8/9,
+ * Cableado: ver Config.h. XY-MOS del panel EL en GPIO5, OLED en GPIO8/9,
  * encoder en GPIO1/3/0, servo de la tapa en GPIO6 y su jumper en GPIO4.
- * Tira de 5 V.
+ * Panel electroluminiscente con su inversor de 5 V.
  */
 
 Cover cover(PIN_SERVO);
-Alnitak alnitak(PIN_LED_PWM, cover);
 ManualEncoder encoder;
 ExternalDisplay display;
+FirmwareUpdate updater;
+Alnitak alnitak(PIN_LED_PWM, cover, updater);
 
 int lastBrightness = -1;
 bool lastIsOn = false;
@@ -34,6 +36,8 @@ const char* coverText() {
 
 void setup() {
     cover.begin();
+    // Los trozos de la actualizacion de firmware llegan de 1,4 KB en 1,4 KB.
+    Serial.setRxBufferSize(2048);
     Serial.begin(115200);
 
     alnitak.begin();
@@ -50,9 +54,6 @@ void setup() {
     display.showWelcome("ASTROKFLAT", FW_VERSION);
     delay(3000);
 
-    // La luz ya esta apagada si hay tapa.
-    cover.closeAtStartup();
-
     display.update(alnitak.getBrightness(), encoder.getIncrement(), alnitak.isOn(), coverText());
 }
 
@@ -60,6 +61,18 @@ void loop() {
     // 1. Protocolo Alnitak por USB
     alnitak.process();
     cover.update();
+
+    // Durante una actualizacion de firmware solo se ensena el avance.
+    int progress = updater.progress();
+    if (progress >= 0) {
+        static int lastProgress = -1;
+        if (progress / 5 != lastProgress / 5) {
+            display.showWelcome("UPDATING", String(progress) + " %");
+            lastProgress = progress;
+        }
+        lastBrightness = -1;
+        return;
+    }
 
     // 2. Giro del encoder: el delta es un incremento en % (1 o 10)
     int delta = encoder.getDelta();

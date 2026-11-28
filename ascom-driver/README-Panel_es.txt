@@ -38,6 +38,17 @@ Hay que hacerlo una vez; se guarda en el propio equipo.
 La placa no detecta la posición real de la tapa: recuerda la última que se
 le ordenó. Si la mueves a mano o se suelta un cable, no se entera.
 
+ACTUALIZAR EL FIRMWARE
+----------------------
+En la aplicación, pestaña Firmware: "Buscar actualizaciones" consulta
+astrok.eu y avisa si hay una versión nueva para tu panel. También
+se puede grabar un fichero astrokpanel_*.bin con su nombre original. Si algo
+falla a medias, el panel sigue con el firmware que tenía. La tapa no se mueve
+y su calibración se conserva.
+
+Un panel con firmware anterior a la 1.0.0 hay que grabarlo una vez por USB
+con PlatformIO; después ya se actualiza desde aquí.
+
 REQUISITOS
 ----------
 - Windows con .NET Framework 4.8.1.

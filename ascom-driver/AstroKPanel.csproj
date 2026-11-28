@@ -74,7 +74,9 @@
     <Compile Include="BuscadorEquipos.cs" />
     <Compile Include="CoverCalibrator.cs" />
     <Compile Include="DeviceLink.cs" />
+    <Compile Include="Firmware.cs" />
     <Compile Include="SetupDialogForm.cs" />
+    <Compile Include="SetupDialogForm.Firmware.cs" />
     <Compile Include="Textos.cs" />
   </ItemGroup>
 

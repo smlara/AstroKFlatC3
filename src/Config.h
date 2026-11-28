@@ -2,7 +2,7 @@
 #define CONFIG_H
 
 // Pines de la placa AstroK (ESP32-C3 SuperMini). El TMC2209 no se monta, asi
-// que STEP queda libre y se usa como salida PWM hacia el MOSFET de la tira.
+// que STEP queda libre y se usa como salida PWM hacia el modulo XY-MOS.
 // GPIO2, 8 y 9 son pines de strapping: nada que pueda estar a nivel bajo en el
 // reset va en ellos (SDA/SCL llevan pull-up en placa).
 #define PIN_LED_PWM 5   // antes STEP
@@ -15,22 +15,19 @@
 #define PIN_ENC_S2 3    // DT
 #define PIN_ENC_SW 0
 
-// PWM: 15,625 kHz, 10 bits (1024 niveles), como el FlatPanel con Nano: por
-// encima de lo que ven ojo y camara y lo bastante lento para que el
-// optoacoplador del modulo XY-MOS se mantenga en zona lineal.
-//
-// Con un panel electroluminiscente (PANEL_EL) el PWM no maneja una tira sino la
-// alimentacion de 5 V del inversor del panel, que oscila a cientos de Hz o pocos
-// kHz: 15,6 kHz puede interactuar con ese oscilador. Se parte de 1 kHz; ajustar
-// con -D PWM_FREQ_HZ=... midiendo con la camara a exposiciones cortas.
+// PWM, 10 bits (1024 niveles), sobre la alimentacion de 5 V del inversor del
+// panel electroluminiscente, que oscila a cientos de Hz o pocos kHz. Probado a
+// 1 kHz; ajustar con -D PWM_FREQ_HZ=... midiendo con la camara a exposiciones
+// cortas.
 #ifndef PWM_FREQ_HZ
-  #ifdef PANEL_EL
-    #define PWM_FREQ_HZ 1000
-  #else
-    #define PWM_FREQ_HZ 15625
-  #endif
+  #define PWM_FREQ_HZ 1000
 #endif
 #define PWM_BITS 10
+
+// Variante para la actualizacion de firmware: va en el nombre del .bin
+// (astrokpanel_<variante>_v<x.y.z>_<aaaammdd>.bin) y la app ofrece la suya.
+// Solo hay una, EL (panel electroluminiscente).
+#define FW_VARIANT "EL"
 #define PWM_CHANNEL 0
 
 // Tapa con servo. Jumper MODE1 puesto (LOW) = con tapa.

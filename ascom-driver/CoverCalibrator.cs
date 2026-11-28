@@ -181,7 +181,7 @@ namespace ASCOM.AstroK
         }
 
         // ASCOM define DriverVersion como "m.n": solo major y minor.
-        public string DriverVersion { get { return "1.0"; } }
+        public string DriverVersion { get { return "1.1"; } }
 
         public short InterfaceVersion { get { return 1; } }
 

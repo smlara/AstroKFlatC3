@@ -8,14 +8,15 @@ using System.Windows.Forms;
 namespace ASCOM.AstroK
 {
     /// <summary>
-    /// Ventana del panel: conexión, luz, tapa y calibración del servo. La usan
+    /// Ventana del panel: conexión, luz, tapa, calibración del servo y, en
+    /// otra pestaña, actualización del firmware (SetupDialogForm.Firmware.cs). La usan
     /// el driver (botón del engranaje, con él desconectado) y la aplicación
     /// independiente. Abre su propia conexión y no toca la plataforma ASCOM.
     ///
     /// El puerto serie se usa siempre fuera del hilo de la ventana: una
     /// respuesta perdida tarda segundos en darse por perdida.
     /// </summary>
-    public class SetupDialogForm : Form
+    public partial class SetupDialogForm : Form
     {
         private const int PulsoCentral = 1500;
         private const int MaxFallosSondeo = 3;
@@ -27,6 +28,9 @@ namespace ASCOM.AstroK
         private readonly Button _buscar = new Button { Tag = "panel.buscar" };
         private readonly Button _conectar = new Button { Tag = "panel.conectar" };
         private readonly Label _estado = new Label();
+
+        private readonly TabControl _pestanas = new TabControl();
+        private readonly TabPage _tabPanel = new TabPage { Tag = "tab.panel" };
 
         private readonly GroupBox _grupoLuz = new GroupBox { Tag = "luz.titulo" };
         private readonly TrackBar _brillo = new TrackBar();
@@ -84,16 +88,20 @@ namespace ASCOM.AstroK
             MinimizeBox = standalone;
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9F);
-            ClientSize = new Size(500, 500);
+            ClientSize = new Size(500, 545);
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ASCOM.AstroK.AstroKPanel.ico"))
             {
                 if (s != null) Icon = new Icon(s);
             }
 
             ConstruirConexion(comPort);
+            _pestanas.SetBounds(6, 86, 488, 412);
+            _pestanas.TabPages.Add(_tabPanel);
+            Controls.Add(_pestanas);
             ConstruirLuz();
             ConstruirTapa();
             ConstruirCalibracion();
+            ConstruirFirmware(_pestanas);
             ConstruirPie();
             ResumeLayout(false);
             PerformLayout();
@@ -102,9 +110,19 @@ namespace ASCOM.AstroK
             Habilitar();
 
             _timer.Tick += async (o, e) => await Sondear();
-            Shown += async (o, e) => { if (_standalone) await BuscarYConectar(); };
-            // Abrir el puerto no se puede interrumpir; dura como mucho unos segundos.
-            FormClosing += (o, e) => { if (_ocupado) e.Cancel = true; };
+            Shown += async (o, e) =>
+            {
+                ConsultarCatalogo(false);
+                if (_standalone) await BuscarYConectar();
+            };
+            // Abrir el puerto no se puede interrumpir (unos segundos como mucho),
+            // y cortar una grabación dejaría el envío a medias.
+            FormClosing += (o, e) =>
+            {
+                if (_grabando)
+                    MessageBox.Show(this, Textos.Get("fw.noCerrar"), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (_ocupado || _grabando) e.Cancel = true;
+            };
             FormClosed += (o, e) => { _conectado = false; _timer.Dispose(); _link.Dispose(); };
         }
 
@@ -127,7 +145,7 @@ namespace ASCOM.AstroK
 
         private void ConstruirLuz()
         {
-            _grupoLuz.SetBounds(12, 86, 476, 100);
+            _grupoLuz.SetBounds(6, 6, 468, 100);
             _brillo.Maximum = 100;
             _brillo.TickFrequency = 10;
             _brillo.LargeChange = 10;
@@ -144,12 +162,12 @@ namespace ASCOM.AstroK
             _apagar.Click += async (o, e) => await Ordenar(() => _link.Apagar());
             _luz.SetBounds(235, 71, 230, 20);
             _grupoLuz.Controls.AddRange(new Control[] { _brillo, _brilloNum, porCiento, _encender, _apagar, _luz });
-            Controls.Add(_grupoLuz);
+            _tabPanel.Controls.Add(_grupoLuz);
         }
 
         private void ConstruirTapa()
         {
-            _grupoTapa.SetBounds(12, 192, 476, 64);
+            _grupoTapa.SetBounds(6, 112, 468, 64);
             _abrir.SetBounds(12, 25, 85, 28);
             _abrir.Click += async (o, e) => await Ordenar(() => _link.AbrirTapa());
             _cerrar.SetBounds(103, 25, 85, 28);
@@ -162,12 +180,12 @@ namespace ASCOM.AstroK
             _parar.Click += async (o, e) => await Hablar(() => _link.PararTapa());
             _tapa.SetBounds(305, 31, 165, 20);
             _grupoTapa.Controls.AddRange(new Control[] { _abrir, _cerrar, _parar, _tapa });
-            Controls.Add(_grupoTapa);
+            _tabPanel.Controls.Add(_grupoTapa);
         }
 
         private void ConstruirCalibracion()
         {
-            _grupoCalibrar.SetBounds(12, 262, 476, 188);
+            _grupoCalibrar.SetBounds(6, 182, 468, 188);
             var ayuda = new Label { Tag = "cal.ayuda", Location = new Point(12, 22), Size = new Size(452, 50) };
             _pulsos.SetBounds(12, 76, 452, 20);
 
@@ -190,14 +208,14 @@ namespace ASCOM.AstroK
             _guardarAbierta.SetBounds(306, 146, 158, 28);
             _guardarAbierta.Click += async (o, e) => await Guardar(false);
             _grupoCalibrar.Controls.AddRange(new Control[] { ayuda, _pulsos, _centro, _guardarCerrada, _guardarAbierta });
-            Controls.Add(_grupoCalibrar);
+            _tabPanel.Controls.Add(_grupoCalibrar);
         }
 
         private void ConstruirPie()
         {
-            var rotulo = new Label { Tag = "ventana.idioma", Location = new Point(12, 466), Size = new Size(64, 20) };
+            var rotulo = new Label { Tag = "ventana.idioma", Location = new Point(12, 511), Size = new Size(64, 20) };
             _idioma.DropDownStyle = ComboBoxStyle.DropDownList;
-            _idioma.SetBounds(78, 462, 90, 24);
+            _idioma.SetBounds(78, 507, 90, 24);
             foreach (string i in Textos.Idiomas) _idioma.Items.Add(Textos.NombreIdioma(i));
             _idioma.SelectedIndex = Array.IndexOf(Textos.Idiomas, Textos.Idioma);
             _idioma.SelectedIndexChanged += (o, e) =>
@@ -207,20 +225,21 @@ namespace ASCOM.AstroK
                 Retraducir();
             };
 
-            _version.SetBounds(180, 466, 110, 20);
+            _version.SetBounds(180, 511, 110, 20);
+            _appNueva.SetBounds(180, 511, 212, 20);
             _version.ForeColor = SystemColors.GrayText;
             _version.Text = "v" + Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
-            Controls.AddRange(new Control[] { rotulo, _idioma, _version });
+            Controls.AddRange(new Control[] { rotulo, _idioma, _version, _appNueva });
 
             var cancelar = new Button { Tag = _standalone ? "ventana.cerrar" : "ventana.cancelar" };
-            cancelar.SetBounds(398, 461, 90, 28);
+            cancelar.SetBounds(398, 506, 90, 28);
             cancelar.Click += (o, e) => { DialogResult = DialogResult.Cancel; Close(); };
             Controls.Add(cancelar);
 
             if (_standalone) return;
 
             _aceptar.Tag = "ventana.aceptar";
-            _aceptar.SetBounds(300, 461, 90, 28);
+            _aceptar.SetBounds(300, 506, 90, 28);
             _aceptar.Click += (o, e) =>
             {
                 ComPort = PuertoElegido();
@@ -304,6 +323,8 @@ namespace ASCOM.AstroK
 
             if (_conectado)
             {
+                FirmwareConectado();
+                RellenarLista();
                 _timer.Start();
                 await Sondear();
             }
@@ -317,6 +338,8 @@ namespace ASCOM.AstroK
             _calibracion = null;
             _brilloPendiente = null;
             _estado.Text = motivo;
+            MostrarEquipo();
+            RellenarLista();
             // Puede esperar a que acabe una orden en curso.
             _ocupado = true;
             Habilitar();
@@ -470,7 +493,7 @@ namespace ASCOM.AstroK
 
         private async Task Sondear()
         {
-            if (!_conectado || _sondeando) return;
+            if (!_conectado || _sondeando || _grabando) return;
             _sondeando = true;
 
             EstadoPanel estado = null;
@@ -485,7 +508,7 @@ namespace ASCOM.AstroK
             });
 
             _sondeando = false;
-            if (IsDisposed || !_conectado) return;
+            if (IsDisposed || !_conectado || _grabando) return;
 
             if (!ok)
             {
@@ -541,6 +564,7 @@ namespace ASCOM.AstroK
             _conectar.Tag = _conectado ? "panel.desconectar" : "panel.conectar";
             Textos.Aplicar(this);
             MostrarEstado();
+            RetraducirFirmware();
         }
 
         private void Habilitar()
@@ -553,8 +577,11 @@ namespace ASCOM.AstroK
             bool quieta = libre && !_ultimo.Moviendo;
             bool calibrable = quieta && _calibracion != null;
 
-            _puertos.Enabled = _buscar.Enabled = !_conectado && !_ocupado;
-            _conectar.Enabled = _aceptar.Enabled = !_ocupado;
+            _puertos.Enabled = _buscar.Enabled = !_conectado && !_ocupado && !_grabando;
+            _conectar.Enabled = _aceptar.Enabled = !_ocupado && !_grabando;
+            _idioma.Enabled = !_grabando;
+            HabilitarFirmware();
+            if (_grabando) listo = libre = quieta = calibrable = false;
 
             _brillo.Enabled = _brilloNum.Enabled = listo;
             _encender.Enabled = _apagar.Enabled = libre;

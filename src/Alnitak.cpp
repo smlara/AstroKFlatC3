@@ -1,13 +1,14 @@
 #include "Alnitak.h"
 #include "Config.h"
 
-Alnitak::Alnitak(uint8_t pin, Cover& cover) : _pin(pin), _cover(cover), _brightness(0), _isOn(false), _len(0)
+Alnitak::Alnitak(uint8_t pin, Cover& cover, FirmwareUpdate& updater)
+    : _pin(pin), _cover(cover), _updater(updater), _brightness(0), _isOn(false), _len(0)
 {
     memset(_line, 0, sizeof(_line));
 }
 
 void Alnitak::begin() {
-    // LEDC del C3: 15,625 kHz, 10 bits. El brillo (0-255) se escala a 0-1023.
+    // LEDC del C3: PWM_FREQ_HZ, 10 bits. El brillo (0-255) se escala a 0-1023.
     // Core Arduino 2.x: el canal se elige a mano.
     ledcSetup(PWM_CHANNEL, PWM_FREQ_HZ, PWM_BITS);
     ledcAttachPin(_pin, PWM_CHANNEL);
@@ -107,6 +108,14 @@ void Alnitak::processCommand(char cmd, const char* data)
         sendCalibration();
         break;
 
+    case 'I':   // identidad: version, variante y chip, para la actualizacion
+        sendIdentity();
+        break;
+
+    case 'W':   // actualizacion de firmware (ver FirmwareUpdate.h)
+        _updater.process(data, _cover.isMoving());
+        break;
+
     case 'Q':   // calibracion: >Q lee, >Q1 guarda cerrada, >Q2 guarda abierta
         if (val == 1) {
             _cover.saveClosed();
@@ -143,6 +152,16 @@ void Alnitak::sendCalibration()
     char temp[32];
     snprintf(temp, sizeof(temp), "*Q99%d,%d,%d\n", _cover.getPulse(), _cover.getClosedPulse(),
              _cover.getOpenPulse());
+    Serial.print(temp);
+    Serial.flush();
+}
+
+void Alnitak::sendIdentity()
+{
+    // *Iid<version>;<variante>;<chip>, p. ej. *I991.0.0;EL;5 (5 = ESP32-C3)
+    char temp[48];
+    snprintf(temp, sizeof(temp), "*I%d%s;%s;%d\n", _cover.isPresent() ? 99 : 19, FW_VERSION, FW_VARIANT,
+             CONFIG_IDF_FIRMWARE_CHIP_ID);
     Serial.print(temp);
     Serial.flush();
 }
