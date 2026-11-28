@@ -4,6 +4,7 @@
 // Los nombres los ponen scripts/build_fw.ps1 y ascom-driver/build.ps1:
 //   astrokpanel_<variante>_v<x.y.z>_<yyyymmdd>.bin
 //   AstroKPanel-Setup-<x.y.z>.exe
+//   indi-astrok-panel_<x.y.z>_<arquitectura>.deb
 // Lo que no sigue ese patron se ignora.
 
 header('Content-Type: application/json; charset=utf-8');
@@ -66,4 +67,17 @@ usort($apps, function ($a, $b) {
     return version_compare($b['version'], $a['version']);
 });
 
-echo json_encode(['firmwares' => $firmwares, 'apps' => $apps], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+// Paquete del driver INDI para Linux (lo genera scripts/build_indi.ps1):
+// indi-astrok-panel_<x.y.z>_<arquitectura>.deb.
+$indi = [];
+foreach (glob($dir . '/*.deb') as $ruta) {
+    if (!preg_match('/^indi-astrok-panel_(\d+\.\d+\.\d+)_([a-z0-9]+)\.deb$/', basename($ruta), $m)) {
+        continue;
+    }
+    $indi[] = ficha($ruta, $base) + ['version' => $m[1], 'arch' => $m[2]];
+}
+usort($indi, function ($a, $b) {
+    return version_compare($b['version'], $a['version']) ?: strcmp($a['arch'], $b['arch']);
+});
+
+echo json_encode(['firmwares' => $firmwares, 'apps' => $apps, 'indi' => $indi], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<driversList>
+    <devGroup group="Auxiliary">
+        <device label="AstroK Panel" manufacturer="AstroK">
+            <driver name="AstroK Panel">indi_astrok_panel</driver>
+            <version>@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@</version>
+        </device>
+    </devGroup>
+</driversList>

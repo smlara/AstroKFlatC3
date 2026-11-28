@@ -28,6 +28,12 @@ The `AstroKPanel-Setup-<version>.exe` installer provides:
 Generic Alnitak drivers do not work with this panel: the ESP32-C3 native USB only answers with
 DTR and RTS asserted, and in a specific order (see `ascom-driver/DeviceLink.cs`).
 
+## Linux software (INDI)
+
+The `indi-astrok-panel_<version>_arm64.deb` package installs the **AstroK Panel** INDI driver
+(light box and dust cap) for PINS, KStars/Ekos and other INDI clients. See
+[indi-driver/README.md](indi-driver/README.md).
+
 ## Pins
 
 | GPIO | Signal | Note |
@@ -52,6 +58,7 @@ pio run
 pio run -e astrok-flat-c3-el -t upload
 .\scripts\build_fw.ps1           # firmwares to publish, in bin\
 .\ascom-driver\build.ps1         # installer, in bin\
+.\scripts\build_indi.ps1 -Equipo user@raspberry   # INDI .deb, in bin\
 ```
 
 A board with firmware older than 1.0.0 has to be flashed once over USB with PlatformIO; from

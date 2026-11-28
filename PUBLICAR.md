@@ -12,6 +12,9 @@ su propia carpeta, **`/flat/`**: la app lee el catálogo de `https://astrok.eu/f
 2. `.\scripts\build_fw.ps1` deja `bin/astrokpanel_EL_v<x.y.z>_<aaaammdd>.bin` y borra los
    anteriores.
 3. `.\ascom-driver\build.ps1` deja `bin/AstroKPanel-Setup-<x.y.z>.exe` y borra el anterior.
+4. Si cambia el driver INDI (versión en `project(...)` de `indi-driver/CMakeLists.txt`):
+   `.\scripts\build_indi.ps1 -Equipo sergio@<ip-de-la-raspberry>` lo compila en la Raspberry con
+   PINS y deja `bin/indi-astrok-panel_<x.y.z>_arm64.deb`, borrando el anterior.
 
 **Los nombres son parte del contrato**: la app saca de ellos variante y versión y rechaza un
 fichero renombrado. Se publican tal cual.
@@ -23,6 +26,7 @@ fichero renombrado. Se publican tal cual.
 | `fw.php` | `src/flat/fw.php` |
 | `astrokpanel_*.bin` | `src/flat/` + ficha `src/content/downloads/fw-astrok-panel-el-<x.y.z>.md` (`section: firmware`, `file: /flat/<nombre>`) |
 | `AstroKPanel-Setup-*.exe` | `src/flat/` + ficha `src/content/downloads/drv-astrok-panel-<x.y.z>.md` (`section: desktop`, `file: /flat/<nombre>`) |
+| `indi-astrok-panel_*.deb` | `src/flat/` + ficha `src/content/downloads/drv-astrok-panel-indi-<x.y.z>.md` (`section: linux`, `file: /flat/<nombre>`) |
 
 `src/flat/` es una copia exacta de `bin/` (menos `.gitkeep`): lo que sobra allí se borra, porque
 `fw.php` ofrece a la app todo lo que haya en la carpeta.
