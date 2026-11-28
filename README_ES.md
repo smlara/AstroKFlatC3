@@ -15,7 +15,6 @@ desde la propia aplicación.
 - **Tapa con servo de 270°** (opcional, la activa el jumper `MODE1`): abrir, cerrar y parada de
   emergencia. La luz solo se enciende con la tapa cerrada y parada; al abrir se apaga sola.
 - **Recuerda la posición de la tapa** al apagarse o reiniciarse, y no mueve el servo al arrancar.
-- **Encoder y pantalla OLED** en el propio panel: brillo a mano y estado.
 - **Un solo cable USB**: alimentación y datos.
 
 ## Software para Windows
@@ -36,8 +35,9 @@ DTR y RTS activos, y en un orden concreto (ver `ascom-driver/DeviceLink.cs`).
 | 5 | PWM al XY-MOS | pad `STEP` del zócalo del TMC |
 | 6 | Servo de la tapa | pad `DIR` |
 | 4 | Jumper `MODE1` | a GND = con tapa |
-| 8 / 9 | SDA / SCL | OLED 128x64 |
-| 1 / 3 / 0 | Encoder CLK / DT / SW | |
+
+> **Aviso:** el [esquema](docs/Esquema.pdf) incluye una pantalla y un encoder, pero no se usan en el
+> proyecto final: el panel se maneja solo desde el ordenador, por USB.
 
 ## Protocolo
 

@@ -15,7 +15,6 @@ its own ASCOM driver and a control and calibration application, which also updat
   The light only turns on with the cover closed and stopped; opening turns it off.
 - **Remembers the cover position** across power cycles and restarts, and does not move the servo
   at start-up.
-- **Encoder and OLED display** on the panel itself: manual brightness and status.
 - **A single USB cable** for power and data.
 
 ## Windows software
@@ -36,8 +35,9 @@ DTR and RTS asserted, and in a specific order (see `ascom-driver/DeviceLink.cs`)
 | 5 | PWM to the XY-MOS | `STEP` pad of the TMC socket |
 | 6 | Cover servo | `DIR` pad |
 | 4 | `MODE1` jumper | to GND = with cover |
-| 8 / 9 | SDA / SCL | 128x64 OLED |
-| 1 / 3 / 0 | Encoder CLK / DT / SW | |
+
+> **Note:** the [schematic](docs/Esquema.pdf) includes a display and an encoder, but they are not
+> used in the final project: the panel is controlled only from the computer, over USB.
 
 ## Protocol
 
