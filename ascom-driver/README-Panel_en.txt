@@ -1,0 +1,53 @@
+﻿AstroK Panel - ASCOM driver and control application
+===================================================
+
+WHAT WAS INSTALLED
+------------------
+1. The "AstroK Panel" ASCOM driver, for N.I.N.A. and other ASCOM-compatible
+   programs (CoverCalibrator device).
+2. The "AstroK Panel" application (Start menu and, if chosen, desktop), to
+   control and calibrate the panel without any other program.
+
+USING IT IN N.I.N.A.
+--------------------
+Equipment -> Flat Panel -> "AstroK Panel".
+Click the gear, choose the COM port (or click Search), OK, and connect.
+
+Only one program can use the panel at a time: if the application is
+connected, disconnect or close it before connecting from N.I.N.A.
+
+LIGHT AND COVER
+---------------
+- In the window, brightness goes from 0 to 100 % and changes at once if the
+  light is on. Turning on at 0 sets it to 100 %. In ASCOM programs it goes
+  from 0 to 255.
+- With a cover, the light only turns on with the cover closed and stopped.
+  Opening turns it off; after closing it stays off until you turn it on.
+- STOP halts the cover. Its position is then unknown until you fully open
+  or close it.
+
+CALIBRATING THE COVER
+---------------------
+It has to be done once; it is stored in the device itself.
+1. Connect from the application. The first time, click "Go to centre" with
+   the cover free to move: the servo will jump there.
+2. Approach the closed point in small steps with the buttons and click
+   "Save as closed". Do not force the servo against the end stop.
+3. Do the same at the open point, with "Save as open".
+
+The board does not sense the real cover position: it remembers the last one
+it was sent to. If you move it by hand or a cable comes loose, it cannot tell.
+
+REQUIREMENTS
+------------
+- Windows with .NET Framework 4.8.1.
+- ASCOM Platform 6 or later (https://ascom-standards.org) for the driver.
+  The application does not need it.
+- The panel connected over USB. Opening the port may restart the device,
+  which then takes a few seconds to answer; this is normal. Search may also
+  restart other ESP32-C3 devices that are not in use.
+
+UNINSTALLING
+------------
+From "Add or remove programs" in Windows. It also removes the driver's ASCOM
+registration. The calibration stays in the device.

@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Herramienta independiente de configuración.
+
+  Solo aporta el punto de entrada: toda la lógica vive en la DLL del driver,
+  que es la misma que usa ASCOM. Referencia ensamblados de ASCOM porque la DLL
+  los necesita para el tipo CoverCalibrator, pero la ventana de configuración en sí no
+  toca la plataforma: habla con el equipo por USB.
+-->
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{58E0B3A9-1D74-4C2E-8F95-B7A34D61C082}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>ASCOM.AstroK</RootNamespace>
+    <AssemblyName>AstroKPanel</AssemblyName>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <StartupObject>ASCOM.AstroK.StandaloneApp</StartupObject>
+    <ApplicationIcon>AstroKPanel.ico</ApplicationIcon>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)' == 'Release' ">
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="AstroKPanel.csproj">
+      <Project>{3D8A6C17-94E2-4B1F-A7C5-60F2B8E4D913}</Project>
+      <Name>AstroKPanel</Name>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="AssemblyInfo.cs" />
+    <Compile Include="StandaloneApp.cs" />
+  </ItemGroup>
+
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

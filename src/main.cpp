@@ -50,6 +50,9 @@ void setup() {
     display.showWelcome("ASTROKFLAT", FW_VERSION);
     delay(3000);
 
+    // La luz ya esta apagada si hay tapa.
+    cover.closeAtStartup();
+
     display.update(alnitak.getBrightness(), encoder.getIncrement(), alnitak.isOn(), coverText());
 }
 

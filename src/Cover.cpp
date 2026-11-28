@@ -32,6 +32,16 @@ void Cover::begin()
     _state = (CoverState)_prefs.getUChar("state", COVER_UNKNOWN);
 }
 
+void Cover::closeAtStartup()
+{
+    // Siempre, aunque conste como cerrada: lo guardado puede no ser cierto
+    // (tapa movida a mano o reinicio a mitad de un movimiento). Arranca desde
+    // el ultimo pulso guardado; si no lo hay, va directo.
+    if (!_present || _closedPulse == 0) return;
+
+    moveTo(_closedPulse, COVER_CLOSED);
+}
+
 void Cover::update()
 {
     if (!_moving) return;

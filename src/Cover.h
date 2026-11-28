@@ -20,6 +20,10 @@ public:
     // Lee el jumper. No mueve el servo.
     void begin();
 
+    // Lleva la tapa a la posicion de cerrada, este donde este. Llamar al
+    // final de setup(): la rampa cuenta el tiempo desde que empieza.
+    void closeAtStartup();
+
     // Avanza la rampa; llamar en cada vuelta de loop().
     void update();
 

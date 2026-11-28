@@ -13,6 +13,14 @@ namespace ASCOM.AstroK
         public int Tapa;   // 0 desconocida, 1 cerrada, 2 abierta, 3 error
     }
 
+    /// <summary>Pulsos del servo en us; 0 = sin definir.</summary>
+    public sealed class Calibracion
+    {
+        public int Pulso;
+        public int Cerrada;
+        public int Abierta;
+    }
+
     /// <summary>
     /// Protocolo Alnitak (>X -> *Xiiddd, líneas acabadas en \n) por el USB del
     /// ESP32-C3, más las extensiones propias >H, >U y >Q.
@@ -23,6 +31,10 @@ namespace ASCOM.AstroK
     public class DeviceLink : IDisposable
     {
         public const int BrilloMaximo = 255;
+
+        // Los mismos limites que el firmware (SERVO_MIN_US y SERVO_MAX_US).
+        public const int PulsoMinimo = 500;
+        public const int PulsoMaximo = 2500;
 
         private const string IdSinTapa = "19";
         private const string IdConTapa = "99";
@@ -53,15 +65,19 @@ namespace ASCOM.AstroK
                     NewLine = "\n",
                     ReadTimeout = TimeoutMs,
                     WriteTimeout = TimeoutMs,
-                    // El USB Serial/JTAG del ESP32-C3 solo entrega datos con DTR
-                    // asertado. Sin estas dos líneas el equipo queda mudo.
-                    DtrEnable = true,
-                    RtsEnable = true
+                    DtrEnable = false,
+                    RtsEnable = false
                 };
 
                 try
                 {
                     _port.Open();
+                    // El C3 solo entrega datos con DTR y RTS asertados, y el orden
+                    // importa: RTS solo reinicia el equipo, y DTR solo lo deja
+                    // armado para arrancar en modo descarga en el próximo
+                    // reinicio. RTS primero: reinicio normal y nada armado.
+                    _port.RtsEnable = true;
+                    _port.DtrEnable = true;
                     Identificar();
                 }
                 catch
@@ -101,8 +117,18 @@ namespace ASCOM.AstroK
             lock (_lock)
             {
                 if (_port == null) return;
-                try { if (_port.IsOpen) _port.Close(); } catch { }
-                _port.Dispose();
+                try
+                {
+                    if (_port.IsOpen)
+                    {
+                        // Al revés que al abrir: si se soltara antes DTR, el
+                        // equipo se reiniciaría al desconectar.
+                        _port.RtsEnable = false;
+                        _port.DtrEnable = false;
+                    }
+                }
+                catch { }
+                try { _port.Dispose(); } catch { }
                 _port = null;
             }
         }
@@ -126,7 +152,11 @@ namespace ASCOM.AstroK
 
         private string Intentar(string orden, int timeoutMs)
         {
-            if (_port == null || !_port.IsOpen) throw new InvalidOperationException("Port closed");
+            // Con System. porque ASCOM tiene otra que se llama igual.
+            if (_port == null || !_port.IsOpen) throw new System.InvalidOperationException("Port closed");
+
+            // >U contesta con la calibracion, igual que >Q.
+            char letra = orden[0] == 'U' ? 'Q' : orden[0];
 
             _port.DiscardInBuffer();
             _port.Write(">" + orden + "\n");
@@ -142,7 +172,7 @@ namespace ASCOM.AstroK
                 {
                     _port.ReadTimeout = queda;
                     string linea = _port.ReadLine().Trim();
-                    if (linea.Length >= 4 && linea[0] == '*' && linea[1] == orden[0])
+                    if (linea.Length >= 4 && linea[0] == '*' && linea[1] == letra)
                         return linea.Substring(2);
                 }
                 catch (TimeoutException) { return null; }
@@ -179,5 +209,31 @@ namespace ASCOM.AstroK
         public void CerrarTapa() { Query("C"); }
 
         public void PararTapa() { Query("H"); }
+
+        // ---- Calibración (solo con TieneExtensiones) ----
+
+        public Calibracion LeerCalibracion() { return Calibrar("Q"); }
+
+        public Calibracion MoverAPulso(int us)
+        {
+            return Calibrar("U" + us.ToString(CultureInfo.InvariantCulture));
+        }
+
+        public Calibracion GuardarCerrada() { return Calibrar("Q1"); }
+
+        public Calibracion GuardarAbierta() { return Calibrar("Q2"); }
+
+        private Calibracion Calibrar(string orden)
+        {
+            string r = Query(orden);
+            string[] p = r.Substring(2).Split(',');
+            if (p.Length != 3) throw new FormatException("Unexpected calibration: " + r);
+            return new Calibracion
+            {
+                Pulso = int.Parse(p[0], CultureInfo.InvariantCulture),
+                Cerrada = int.Parse(p[1], CultureInfo.InvariantCulture),
+                Abierta = int.Parse(p[2], CultureInfo.InvariantCulture)
+            };
+        }
     }
 }
