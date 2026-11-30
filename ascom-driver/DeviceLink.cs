@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO.Ports;
+using System.Text;
 using System.Threading;
 
 namespace ASCOM.AstroK
@@ -22,8 +23,10 @@ namespace ASCOM.AstroK
     }
 
     /// <summary>
-    /// Protocolo Alnitak (>X -> *Xiiddd, líneas acabadas en \n) por el USB del
-    /// ESP32-C3, más las extensiones propias >H, >U y >Q.
+    /// Protocolo Alnitak (>X -> *Xiiddd, una línea por orden) por el USB del
+    /// ESP32-C3 o por Bluetooth (BleCanal), más las extensiones propias: >H,
+    /// >U y >Q (tapa), >I y >W (actualización) y, desde el firmware 2.0, >N
+    /// (red y configuración) y >A (PIN de Bluetooth).
     ///
     /// No depende de ASCOM a propósito: así la herramienta independiente
     /// funciona en un equipo sin ASCOM Platform instalado.
@@ -41,10 +44,67 @@ namespace ASCOM.AstroK
 
         private const int TimeoutMs = 1500;
         // Abrir el puerto reinicia el C3, y hasta que acaba la bienvenida del
-        // OLED (unos 3 s) no atiende órdenes.
+        // OLED (unos 2 s) no atiende órdenes.
         private const int EsperaArranqueMs = 8000;
 
-        private SerialPort _port;
+        /// <summary>Lo que DeviceLink usa del puerto: USB (CanalSerie) o Bluetooth (BleCanal).</summary>
+        internal interface ICanal
+        {
+            bool IsOpen { get; }
+            int ReadTimeout { get; set; }
+            void Write(string texto);
+            string ReadLine();
+            void DiscardInBuffer();
+            void Close();
+        }
+
+        private sealed class CanalSerie : ICanal
+        {
+            private readonly SerialPort _serie;
+
+            public CanalSerie(string puerto)
+            {
+                _serie = new SerialPort(puerto, 115200, Parity.None, 8, StopBits.One)
+                {
+                    NewLine = "\n",
+                    ReadTimeout = TimeoutMs,
+                    WriteTimeout = TimeoutMs,
+                    DtrEnable = false,
+                    RtsEnable = false
+                };
+                _serie.Open();
+                // El C3 solo entrega datos con DTR y RTS asertados, y el orden
+                // importa: RTS solo reinicia el equipo, y DTR solo lo deja
+                // armado para arrancar en modo descarga en el próximo
+                // reinicio. RTS primero: reinicio normal y nada armado.
+                _serie.RtsEnable = true;
+                _serie.DtrEnable = true;
+            }
+
+            public bool IsOpen { get { return _serie.IsOpen; } }
+            public int ReadTimeout { get { return _serie.ReadTimeout; } set { _serie.ReadTimeout = value; } }
+            public void Write(string texto) { _serie.Write(texto); }
+            public string ReadLine() { return _serie.ReadLine(); }
+            public void DiscardInBuffer() { _serie.DiscardInBuffer(); }
+
+            public void Close()
+            {
+                try
+                {
+                    if (_serie.IsOpen)
+                    {
+                        // Al revés que al abrir: si se soltara antes DTR, el
+                        // equipo se reiniciaría al desconectar.
+                        _serie.RtsEnable = false;
+                        _serie.DtrEnable = false;
+                    }
+                }
+                catch { }
+                try { _serie.Dispose(); } catch { }
+            }
+        }
+
+        private ICanal _port;
         private readonly object _lock = new object();
 
         /// <summary>El equipo se identifica como panel con tapa.</summary>
@@ -64,32 +124,36 @@ namespace ASCOM.AstroK
 
         public bool Actualizable { get { return ChipId >= 0; } }
 
-        /// <summary>Abre el puerto y espera a que conteste un panel. Si no, lo suelta.</summary>
-        public void Open(string comPort)
+        /// <summary>Firmware 2.0 o posterior: WiFi, Bluetooth, >N y >A, y web en la actualización.</summary>
+        public bool TieneRed
+        {
+            get
+            {
+                Version v;
+                return Version.TryParse(VersionFirmware ?? "", out v) && v.Major >= 2;
+            }
+        }
+
+        /// <summary>El canal abierto es Bluetooth (y no USB).</summary>
+        public bool EsBluetooth { get { lock (_lock) { return _port is BleCanal; } } }
+
+        public bool IsOpen { get { lock (_lock) { return _port != null && _port.IsOpen; } } }
+
+        /// <summary>
+        /// Abre el puerto ("COM7" o "BLE:7CE8B1D38A1A") y espera a que conteste
+        /// un panel. Si no, lo suelta. Por Bluetooth puede lanzar
+        /// BlePinException: falta el PIN o el guardado no vale.
+        /// </summary>
+        public void Open(string puerto)
         {
             lock (_lock)
             {
                 Close();
-
-                _port = new SerialPort(comPort, 115200, Parity.None, 8, StopBits.One)
-                {
-                    NewLine = "\n",
-                    ReadTimeout = TimeoutMs,
-                    WriteTimeout = TimeoutMs,
-                    DtrEnable = false,
-                    RtsEnable = false
-                };
-
+                bool bluetooth = BleCanal.EsBle(puerto);
                 try
                 {
-                    _port.Open();
-                    // El C3 solo entrega datos con DTR y RTS asertados, y el orden
-                    // importa: RTS solo reinicia el equipo, y DTR solo lo deja
-                    // armado para arrancar en modo descarga en el próximo
-                    // reinicio. RTS primero: reinicio normal y nada armado.
-                    _port.RtsEnable = true;
-                    _port.DtrEnable = true;
-                    Identificar();
+                    _port = bluetooth ? (ICanal)new BleCanal(puerto) : new CanalSerie(puerto);
+                    Identificar(!bluetooth);
                 }
                 catch
                 {
@@ -99,10 +163,11 @@ namespace ASCOM.AstroK
             }
         }
 
-        private void Identificar()
+        private void Identificar(bool reinicia)
         {
-            // Margen para que llegue el reinicio: lo que se conteste antes no vale.
-            Thread.Sleep(400);
+            // Por USB, margen para que llegue el reinicio: lo que se conteste
+            // antes no vale. Por Bluetooth no hay reinicio.
+            if (reinicia) Thread.Sleep(400);
 
             string id = null;
             DateTime limite = DateTime.UtcNow.AddMilliseconds(EsperaArranqueMs);
@@ -143,18 +208,7 @@ namespace ASCOM.AstroK
             lock (_lock)
             {
                 if (_port == null) return;
-                try
-                {
-                    if (_port.IsOpen)
-                    {
-                        // Al revés que al abrir: si se soltara antes DTR, el
-                        // equipo se reiniciaría al desconectar.
-                        _port.RtsEnable = false;
-                        _port.DtrEnable = false;
-                    }
-                }
-                catch { }
-                try { _port.Dispose(); } catch { }
+                try { _port.Close(); } catch { }
                 _port = null;
             }
         }
@@ -171,6 +225,17 @@ namespace ASCOM.AstroK
             lock (_lock)
             {
                 string r = Intentar(orden, TimeoutMs) ?? Intentar(orden, TimeoutMs);
+                if (r == null) throw new TimeoutException("Device does not answer >" + orden);
+                return r;
+            }
+        }
+
+        /// <summary>Como Query, pero sin repetir: para órdenes que reinician el equipo.</summary>
+        private string QueryUnaVez(string orden)
+        {
+            lock (_lock)
+            {
+                string r = Intentar(orden, TimeoutMs);
                 if (r == null) throw new TimeoutException("Device does not answer >" + orden);
                 return r;
             }
@@ -198,7 +263,7 @@ namespace ASCOM.AstroK
                 {
                     _port.ReadTimeout = queda;
                     string linea = _port.ReadLine().Trim();
-                    if (linea.Length >= 4 && linea[0] == '*' && linea[1] == letra)
+                    if (linea.Length >= 3 && linea[0] == '*' && linea[1] == letra)
                         return linea.Substring(2);
                 }
                 catch (TimeoutException) { return null; }
@@ -236,10 +301,48 @@ namespace ASCOM.AstroK
 
         public void PararTapa() { Query("H"); }
 
+        // ---- Red y configuración (firmware 2.0, >N) ----
+
+        /// <summary>La configuración del equipo en JSON (la misma de /api/setup/config).</summary>
+        public string LeerConfiguracion()
+        {
+            return Encoding.UTF8.GetString(Convert.FromBase64String(Query("NG").Trim()));
+        }
+
+        /// <summary>false si el equipo la rechaza. La red cambia al reiniciar.</summary>
+        public bool GuardarConfiguracion(string json)
+        {
+            return Query("NS" + Convert.ToBase64String(Encoding.UTF8.GetBytes(json))) == "OK";
+        }
+
+        /// <summary>"STA:192.168.1.50", "AP:192.168.4.1" u "OFF:0.0.0.0".</summary>
+        public string EstadoRed() { return Query("NI"); }
+
+        /// <summary>Reinicia el equipo. Al volver, el puerto ya no vale.</summary>
+        public void Reiniciar() { QueryUnaVez("NR"); }
+
+        /// <summary>Borra redes y PIN de Bluetooth y reinicia. La calibración del servo se queda.</summary>
+        public void ValoresDeFabrica() { QueryUnaVez("NF"); }
+
+        // ---- PIN de Bluetooth (>A; ver, cambiar y borrar solo por USB) ----
+
+        /// <summary>El PIN guardado, o null si no hay.</summary>
+        public string LeerPinBle()
+        {
+            string r = Query("AP");
+            return r == "-" ? null : r;
+        }
+
+        public bool FijarPinBle(string pin) { return Query("AP" + pin) == "OK"; }
+
+        public bool BorrarPinBle() { return Query("AR") == "OK"; }
+
         // ---- Actualización de firmware (>W, ver FirmwareUpdate.h del firmware) ----
 
         private const int Trozo = 1024;
         private const int ReintentosPorTrozo = 5;
+        // Lo más que acepta >WF de una vez.
+        private const int VacioMaximo = 0x10000;
 
         /// <summary>
         /// Graba la imagen en la partición OTA libre y reinicia el equipo con
@@ -250,6 +353,20 @@ namespace ASCOM.AstroK
         /// </summary>
         public void ActualizarFirmware(byte[] imagen, Action<int, int> progreso)
         {
+            Actualizar(imagen, progreso, false);
+        }
+
+        /// <summary>
+        /// Lo mismo para la imagen LittleFS de la web (>WB...,W). Solo la
+        /// entiende el firmware 2.0 o posterior. También reinicia el equipo.
+        /// </summary>
+        public void ActualizarWeb(byte[] imagen, Action<int, int> progreso)
+        {
+            Actualizar(imagen, progreso, true);
+        }
+
+        private void Actualizar(byte[] imagen, Action<int, int> progreso, bool web)
+        {
             string md5;
             using (var h = System.Security.Cryptography.MD5.Create()) md5 = Catalogo.Hex(h.ComputeHash(imagen));
 
@@ -258,13 +375,26 @@ namespace ASCOM.AstroK
                 if (_port == null || !_port.IsOpen) throw new System.InvalidOperationException("Port closed");
                 try
                 {
-                    PedirOk("WB" + imagen.Length.ToString(CultureInfo.InvariantCulture) + "," + md5, 3000);
+                    PedirOk("WB" + imagen.Length.ToString(CultureInfo.InvariantCulture) + "," + md5 + (web ? ",W" : ""), 3000);
 
                     int offset = 0;
                     while (offset < imagen.Length)
                     {
-                        int n = Math.Min(Trozo, imagen.Length - offset);
-                        EnviarTrozo(imagen, offset, n, ref offset);
+                        // La web es casi toda flash vacía: los tramos a 0xFF
+                        // van con >WF sin mandar los bytes.
+                        int vacios = web ? ContarVacios(imagen, offset, VacioMaximo) : 0;
+                        if (vacios >= Trozo)
+                        {
+                            vacios -= vacios % Trozo;
+                            EnviarTrozo("WF" + offset.ToString("X", CultureInfo.InvariantCulture) + "," +
+                                        vacios.ToString("X", CultureInfo.InvariantCulture), offset, vacios, ref offset);
+                        }
+                        else
+                        {
+                            int n = Math.Min(Trozo, imagen.Length - offset);
+                            EnviarTrozo("WD" + offset.ToString("X", CultureInfo.InvariantCulture) + "," +
+                                        Convert.ToBase64String(imagen, offset, n), offset, n, ref offset);
+                        }
                         if (progreso != null) progreso(offset, imagen.Length);
                     }
 
@@ -279,14 +409,20 @@ namespace ASCOM.AstroK
             }
         }
 
+        private static int ContarVacios(byte[] imagen, int inicio, int maximo)
+        {
+            int fin = Math.Min(imagen.Length, inicio + maximo);
+            int i = inicio;
+            while (i < fin && imagen[i] == 0xFF) i++;
+            return i - inicio;
+        }
+
         /// <summary>
         /// Si un trozo se queda sin respuesta, se pregunta con >WS cuánto lleva
         /// escrito el equipo y se sigue desde ahí.
         /// </summary>
-        private void EnviarTrozo(byte[] imagen, int inicio, int n, ref int offset)
+        private void EnviarTrozo(string orden, int inicio, int n, ref int offset)
         {
-            string orden = "WD" + inicio.ToString("X", CultureInfo.InvariantCulture) + "," +
-                           Convert.ToBase64String(imagen, inicio, n);
             for (int intento = 1; ; intento++)
             {
                 string r = RespuestaW(orden, 3000);

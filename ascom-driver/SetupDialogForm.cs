@@ -8,8 +8,9 @@ using System.Windows.Forms;
 namespace ASCOM.AstroK
 {
     /// <summary>
-    /// Ventana del panel: conexión, luz, tapa, calibración del servo y, en
-    /// otra pestaña, actualización del firmware (SetupDialogForm.Firmware.cs). La usan
+    /// Ventana del panel: conexión (USB o Bluetooth), luz, tapa, calibración
+    /// del servo y, en otras pestañas, red (SetupDialogForm.Wifi.cs) y
+    /// actualización del firmware (SetupDialogForm.Firmware.cs). La usan
     /// el driver (botón del engranaje, con él desconectado) y la aplicación
     /// independiente. Abre su propia conexión y no toca la plataforma ASCOM.
     ///
@@ -101,6 +102,7 @@ namespace ASCOM.AstroK
             ConstruirLuz();
             ConstruirTapa();
             ConstruirCalibracion();
+            ConstruirRed(_pestanas);
             ConstruirFirmware(_pestanas);
             ConstruirPie();
             ResumeLayout(false);
@@ -309,7 +311,9 @@ namespace ASCOM.AstroK
 
             Ocupar(true, "panel.conectando");
             string error = null;
+            BlePinException faltaPin = null;
             try { await Task.Run(() => _link.Open(puerto)); }
+            catch (BlePinException ex) { faltaPin = ex; error = ex.Message; }
             catch (TimeoutException) { error = Textos.Get("panel.noContesta"); }
             catch (Exception ex) { error = ex.Message; }
 
@@ -325,8 +329,20 @@ namespace ASCOM.AstroK
             {
                 FirmwareConectado();
                 RellenarLista();
+                RedConectada();
                 _timer.Start();
                 await Sondear();
+            }
+            else if (faltaPin != null)
+            {
+                // Bluetooth sin PIN, o con uno que ya no vale: se pide y se
+                // vuelve a conectar. Cancelar deja la ventana desconectada.
+                string pin = PedirPin(!faltaPin.PinDefinido, faltaPin.Incorrecto);
+                if (pin != null)
+                {
+                    PinesBle.Guardar(BleCanal.Direccion(puerto), pin);
+                    await Conectar();
+                }
             }
         }
 
@@ -340,6 +356,7 @@ namespace ASCOM.AstroK
             _estado.Text = motivo;
             MostrarEquipo();
             RellenarLista();
+            LimpiarRed();
             // Puede esperar a que acabe una orden en curso.
             _ocupado = true;
             Habilitar();
@@ -565,6 +582,7 @@ namespace ASCOM.AstroK
             Textos.Aplicar(this);
             MostrarEstado();
             RetraducirFirmware();
+            RetraducirRed();
         }
 
         private void Habilitar()
@@ -581,6 +599,7 @@ namespace ASCOM.AstroK
             _conectar.Enabled = _aceptar.Enabled = !_ocupado && !_grabando;
             _idioma.Enabled = !_grabando;
             HabilitarFirmware();
+            HabilitarRed();
             if (_grabando) listo = libre = quieta = calibrable = false;
 
             _brillo.Enabled = _brilloNum.Enabled = listo;

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="pageTitle">AstroK Panel</title>
+    <link rel="stylesheet" href="/astrok.css">
+    <link rel="icon" href="/LogoAstroK.svg" type="image/svg+xml">
+</head>
+
+<body>
+    <div id="splash-screen">
+        <img src="/LogoAstroK.svg" alt="AstroK" class="splash-logo">
+        <p class="splash-message" data-i18n="loading">Loading...</p>
+    </div>
+
+    <nav class="navbar hidden" id="navbar">
+        <div class="nav-left">
+            <a href="#" onclick="openModal('about-modal')">
+                <img src="/LogoAstroK.svg" alt="Logo" class="nav-logo">
+            </a>
+        </div>
+        <div class="nav-center"><span>AstroK Panel</span></div>
+        <button class="hamburger-btn" onclick="toggleMenu()">☰</button>
+        <div class="nav-right" id="nav-links">
+            <button class="nav-btn active" id="btn-tab-panel" onclick="switchTab('panel')" data-i18n="tabPanel">Panel</button>
+            <button class="nav-btn hidden" id="btn-tab-cover" onclick="switchTab('cover')" data-i18n="tabCover">Cover</button>
+            <button class="nav-btn" id="btn-tab-wifi" onclick="switchTab('wifi')" data-i18n="tabWifi">WiFi</button>
+            <div class="language-switcher">
+                <button onclick="setLanguage('en')">EN</button>
+                <button onclick="setLanguage('es')">ES</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container hidden" id="main-content">
+
+        <!-- PANEL -->
+        <div id="tab-panel" class="tab-content active">
+            <h2 data-i18n="light">Light</h2>
+            <div class="form-group">
+                <label for="brightness"><span data-i18n="brightness">Brightness</span>: <strong id="brightness-value">0</strong> %</label>
+                <input type="range" id="brightness" min="0" max="100" step="1" value="0" style="width: 100%;"
+                    oninput="brightnessInput()" onchange="brightnessChange()">
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-primary" onclick="lightOn()" data-i18n="turnOn">Turn on</button>
+                <button class="btn-secondary" onclick="lightOff()" data-i18n="turnOff">Turn off</button>
+            </div>
+            <p><span data-i18n="lightState">State</span>: <strong id="light-state">-</strong></p>
+
+            <div id="cover-section" class="hidden">
+                <h2 data-i18n="cover">Cover</h2>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn-primary" onclick="coverAction('opencover')" data-i18n="open">Open</button>
+                    <button class="btn-primary" onclick="coverAction('closecover')" data-i18n="close">Close</button>
+                    <button class="btn-danger" onclick="coverAction('haltcover')" data-i18n="stop">STOP</button>
+                </div>
+                <p><span data-i18n="coverState">Cover</span>: <strong id="cover-state">-</strong></p>
+            </div>
+            <p id="panel-msg"></p>
+        </div>
+
+        <!-- TAPA: calibracion del servo -->
+        <div id="tab-cover" class="tab-content">
+            <h2 data-i18n="calibration">Servo calibration</h2>
+            <p class="hint-text" data-i18n="calibrationHelp">Move the servo in small steps until the cover is exactly closed and save; then the same for open. The light switches off while the servo moves.</p>
+            <p><span data-i18n="pulses">Pulse</span>: <strong id="pulse-now">-</strong> ·
+                <span data-i18n="closedPulse">closed</span>: <strong id="pulse-closed">-</strong> ·
+                <span data-i18n="openPulse">open</span>: <strong id="pulse-open">-</strong></p>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;" id="jog-buttons"></div>
+            <button class="btn-secondary margin-top-10" id="btn-center" onclick="jogCenter()" data-i18n="center">Go to centre (1500 µs)</button>
+            <div style="display: flex; gap: 10px;" class="margin-top-10">
+                <button class="btn-primary" onclick="saveServo('saveclosed')" data-i18n="saveClosed">Save as closed</button>
+                <button class="btn-primary" onclick="saveServo('saveopen')" data-i18n="saveOpen">Save as open</button>
+            </div>
+            <p id="cover-msg"></p>
+        </div>
+
+        <!-- WIFI -->
+        <div id="tab-wifi" class="tab-content">
+            <h2 data-i18n="network">Network</h2>
+            <p><span data-i18n="networkNow">Now</span>: <strong id="network-now">-</strong></p>
+
+            <div class="form-group">
+                <label class="checkbox-label"><input type="checkbox" id="wifi_enabled"> <span data-i18n="wifiEnabled">WiFi enabled</span></label>
+                <label class="checkbox-label"><input type="checkbox" id="ble_enabled"> <span data-i18n="bleEnabled">Bluetooth enabled</span></label>
+            </div>
+
+            <div class="form-group">
+                <label data-i18n="knownNetworks">Known networks (tried in this order):</label>
+                <div id="networks-container"></div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn-secondary margin-top-10" onclick="addNetwork()" data-i18n="addNetwork">+ Add network</button>
+                    <button class="btn-secondary margin-top-10" onclick="scanWifi()" data-i18n="scanWifi">Scan WiFi</button>
+                </div>
+            </div>
+
+            <h2 data-i18n="apTitle">Own access point</h2>
+            <p class="hint-text" data-i18n="apHelp">If no known network answers, the panel creates its own network at 192.168.4.1.</p>
+            <div class="form-group">
+                <label for="ap_name" data-i18n="apName">Name (SSID):</label>
+                <input type="text" id="ap_name" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label for="ap_password" data-i18n="apPassword">Password (empty = open, at least 8 characters):</label>
+                <div class="password-input-container">
+                    <input type="password" id="ap_password" autocomplete="new-password">
+                    <button type="button" class="toggle-password" onclick="togglePassword('ap_password', this)">👁️</button>
+                </div>
+            </div>
+
+            <details class="advanced-params">
+                <summary data-i18n="advanced">Advanced</summary>
+                <div class="form-group">
+                    <label for="wifi_timeout" data-i18n="wifiTimeout">Time per attempt (ms):</label>
+                    <input type="number" id="wifi_timeout" min="100" max="60000" step="100">
+                </div>
+                <div class="form-group">
+                    <label for="wifi_retries" data-i18n="wifiRetries">Rounds over the list:</label>
+                    <input type="number" id="wifi_retries" min="1" max="100">
+                </div>
+            </details>
+
+            <button class="btn-primary margin-top-20" onclick="saveWifi()" data-i18n="saveReboot">SAVE AND REBOOT</button>
+            <button class="btn-danger margin-top-20" onclick="openModal('reset-modal')" data-i18n="factoryReset">Factory reset</button>
+        </div>
+
+        <p id="status-msg"></p>
+    </div>
+
+    <div id="about-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" onclick="closeModal('about-modal')">&times;</span>
+            <h2>AstroK Panel</h2>
+            <p><strong data-i18n="firmwareVersion">Firmware version:</strong> <span id="firmware-version"></span></p>
+            <p><strong data-i18n="deviceName">Device:</strong> <span id="device-name"></span></p>
+            <p><strong data-i18n="author">Author:</strong> Sergio Martínez Lara</p>
+        </div>
+    </div>
+
+    <div id="reset-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" onclick="closeModal('reset-modal')">&times;</span>
+            <h2 data-i18n="factoryReset">Factory reset</h2>
+            <p data-i18n="factoryResetText" style="margin-bottom: 20px;">Erases the networks and the Bluetooth PIN and reboots. The servo calibration is kept.</p>
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <button class="btn-secondary" onclick="closeModal('reset-modal')" data-i18n="cancel">Cancel</button>
+                <button class="btn-danger" onclick="factoryReset()" data-i18n="confirmReset">Yes, reset</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="wifi-scan-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" onclick="closeModal('wifi-scan-modal')">&times;</span>
+            <h2 id="wifi-scan-title" data-i18n="scanning">Scanning...</h2>
+            <div id="scanned-networks-list" style="max-height: 300px; overflow-y: auto; margin-top: 15px;"></div>
+        </div>
+    </div>
+
+    <script src="/setup.js"></script>
+</body>
+
+</html>

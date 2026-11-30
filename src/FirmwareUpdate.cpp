@@ -1,24 +1,26 @@
 #include "FirmwareUpdate.h"
 #include <Update.h>
+#include <LittleFS.h>
 #include "mbedtls/base64.h"
 
-// El driver reintenta cada trozo unos segundos y espera 15 s a >WE: pasado
+// La app reintenta cada trozo unos segundos y espera 15 s a >WE: pasado
 // esto sin noticias ya no va a volver.
 #define UPDATE_ABANDON_MS 30000
 
 // El flush hace falta: el USB nativo del C3 puede retener una respuesta corta
-// hasta la siguiente, y el driver espera cada una para mandar el trozo siguiente.
-static void answer(const char* error)
+// hasta la siguiente, y la app espera cada una para mandar el trozo siguiente.
+void FirmwareUpdate::answer(const char* error)
 {
-    Serial.print("*W");
+    Print& out = *_out;
+    out.print("*W");
     if (error) {
-        Serial.print("ER:");
-        Serial.print(error);
+        out.print("ER:");
+        out.print(error);
     } else {
-        Serial.print("OK");
+        out.print("OK");
     }
-    Serial.print("\n");
-    Serial.flush();
+    out.print("\n");
+    out.flush();
 }
 
 void FirmwareUpdate::reset()
@@ -38,8 +40,9 @@ int FirmwareUpdate::progress()
     return (int)(100ULL * _received / _size);
 }
 
-void FirmwareUpdate::process(const char* data, bool busy)
+void FirmwareUpdate::process(const char* data, bool busy, Print& out)
 {
+    _out = &out;
     char op = data[0];
     const char* params = data[0] ? data + 1 : data;
     const char* comma = strchr(params, ',');
@@ -52,9 +55,17 @@ void FirmwareUpdate::process(const char* data, bool busy)
         if (busy) { answer("MOVING"); return; }
 
         long size = comma ? atol(params) : 0;
-        if (size <= 0 || !comma || strlen(comma + 1) != 32) { answer("PARAMS"); return; }
-        if (!Update.begin((size_t)size, U_FLASH)) { answer(Update.errorString()); return; }
-        if (!Update.setMD5(comma + 1)) { reset(); answer("MD5"); return; }
+        String md5 = comma ? String(comma + 1) : String();
+        bool web = md5.endsWith(",W");
+        if (web) md5.remove(md5.length() - 2);
+        if (size <= 0 || md5.length() != 32) { answer("PARAMS"); return; }
+
+        // Con la web montada el servidor podria leer ficheros a medio
+        // escribir; tras >WE se reinicia y se vuelve a montar.
+        if (web) LittleFS.end();
+        _web = web;
+        if (!Update.begin((size_t)size, web ? U_SPIFFS : U_FLASH)) { answer(Update.errorString()); return; }
+        if (!Update.setMD5(md5.c_str())) { reset(); answer("MD5"); return; }
         _size = (size_t)size;
         _lastMs = millis();
         answer(nullptr);
@@ -79,7 +90,7 @@ void FirmwareUpdate::process(const char* data, bool busy)
         // La cabecera lleva el chip para el que se compilo. La de otro chip se
         // graba sin quejarse, pero el bootloader la rechaza y el equipo se
         // queda reiniciandose: se para aqui, antes de escribir nada.
-        if (offset == 0) {
+        if (offset == 0 && !_web) {
             uint16_t chip = (n >= 14) ? (uint16_t)(buf[12] | (buf[13] << 8)) : 0xFFFF;
             if (buf[0] != 0xE9 || chip != CONFIG_IDF_FIRMWARE_CHIP_ID) {
                 reset();
@@ -99,6 +110,32 @@ void FirmwareUpdate::process(const char* data, bool busy)
         break;
     }
 
+    case 'F': {
+        if (!Update.isRunning()) { answer("NOT_STARTED"); return; }
+        // Con offset 0 seria el principio del programa y se saltaria la
+        // comprobacion del chip de >WD.
+        if (!_web) { answer("PARAMS"); return; }
+        if (!comma) { answer("PARAMS"); return; }
+        size_t offset = (size_t)strtoul(params, NULL, 16);
+        size_t n = (size_t)strtoul(comma + 1, NULL, 16);
+        if (offset != _received) { answer("OFFSET"); return; }
+        if (n == 0 || n > 0x10000) { answer("PARAMS"); return; }
+        if (_received + n > _size) { reset(); answer("WRITE"); return; }
+
+        static uint8_t empty[1024];
+        static bool emptyReady = false;
+        if (!emptyReady) { memset(empty, 0xFF, sizeof(empty)); emptyReady = true; }
+        for (size_t done = 0; done < n; ) {
+            size_t t = min(n - done, sizeof(empty));
+            if (Update.write(empty, t) != t) { reset(); answer("WRITE"); return; }
+            done += t;
+        }
+        _received += n;
+        _lastMs = millis();
+        answer(nullptr);
+        break;
+    }
+
     case 'E':
         if (!Update.isRunning()) { answer("NOT_STARTED"); return; }
         if (_received != _size) { reset(); answer("SIZE"); return; }
@@ -110,10 +147,10 @@ void FirmwareUpdate::process(const char* data, bool busy)
 
     case 'S':
         if (!Update.isRunning()) { answer("NOT_STARTED"); return; }
-        Serial.print("*W");
-        Serial.print((unsigned long)_received, HEX);
-        Serial.print("\n");
-        Serial.flush();
+        out.print("*W");
+        out.print((unsigned long)_received, HEX);
+        out.print("\n");
+        out.flush();
         break;
 
     case 'A':

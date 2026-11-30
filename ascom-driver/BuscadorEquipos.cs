@@ -7,15 +7,19 @@ using System.Threading.Tasks;
 
 namespace ASCOM.AstroK
 {
-    /// <summary>Un panel encontrado en un puerto.</summary>
+    /// <summary>Un panel encontrado en un puerto USB o por Bluetooth.</summary>
     public sealed class PanelEncontrado
     {
-        public string Puerto;
-        public bool Tapa;
+        public string Puerto;      // "COM7", o "BLE:7CE8B1D38A1A"
+        public bool Tapa;          // por Bluetooth no se sabe hasta conectar
+        public bool Bluetooth;
+        public string Nombre;      // el anunciado por BLE, "AstroKPanel_7BD6A0"
 
         /// <summary>Lo que se ve en el desplegable.</summary>
         public override string ToString()
         {
+            if (Bluetooth)
+                return (string.IsNullOrEmpty(Nombre) ? Puerto : Nombre) + " (Bluetooth)  -  AstroK Panel";
             return Puerto + "  -  AstroK Panel" + (Tapa ? " + " + Textos.Get("panel.tapa") : "");
         }
     }
@@ -54,11 +58,20 @@ namespace ASCOM.AstroK
             return SerialPort.GetPortNames().Distinct().OrderBy(Numero).ToArray();
         }
 
-        /// <summary>Sondea los puertos a la vez: cada uno puede tardar unos segundos.</summary>
+        // Lo que se escuchan los anuncios Bluetooth; va a la vez que el USB.
+        private const int BusquedaBleMs = 4000;
+
+        /// <summary>
+        /// Sondea los puertos USB a la vez (cada uno puede tardar unos
+        /// segundos) mientras escucha anuncios Bluetooth. Primero los USB.
+        /// </summary>
         public static List<PanelEncontrado> Buscar()
         {
+            var ble = Task.Run(() => BleCanal.Buscar(BusquedaBleMs));
             var sondeos = PuertosUsb().Select(p => Task.Run(() => Sondear(p))).ToArray();
-            return sondeos.Select(t => t.Result).Where(e => e != null).OrderBy(e => Numero(e.Puerto)).ToList();
+            var lista = sondeos.Select(t => t.Result).Where(e => e != null).OrderBy(e => Numero(e.Puerto)).ToList();
+            try { lista.AddRange(ble.Result.OrderBy(e => e.Nombre)); } catch { }
+            return lista;
         }
 
         /// <summary>null si no hay un panel o si el puerto está ocupado.</summary>

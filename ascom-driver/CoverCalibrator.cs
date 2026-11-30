@@ -177,11 +177,11 @@ namespace ASCOM.AstroK
 
         public string DriverInfo
         {
-            get { return DriverDescriptionText + " - Alnitak protocol over USB CDC (DTR/RTS asserted)"; }
+            get { return DriverDescriptionText + " - Alnitak protocol over USB CDC (DTR/RTS asserted) or Bluetooth LE"; }
         }
 
         // ASCOM define DriverVersion como "m.n": solo major y minor.
-        public string DriverVersion { get { return "1.1"; } }
+        public string DriverVersion { get { return "2.0"; } }
 
         public short InterfaceVersion { get { return 1; } }
 

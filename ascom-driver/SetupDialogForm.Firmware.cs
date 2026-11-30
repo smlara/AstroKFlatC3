@@ -362,6 +362,50 @@ namespace ASCOM.AstroK
                     return;
                 }
 
+                // La web va detrás, con el programa nuevo ya arrancado: es el
+                // que sabe recibirla (>WB...,W, desde 2.0).
+                if (img.Web != null && _link.TieneRed)
+                {
+                    _fwProgreso.Value = 0;
+                    MostrarEstadoFw(string.Format(Textos.Get("fw.enviandoWeb"), 0), false);
+                    var avanceWeb = new Progress<int>(pct =>
+                    {
+                        _fwProgreso.Value = pct;
+                        MostrarEstadoFw(string.Format(Textos.Get("fw.enviandoWeb"), pct), false);
+                    });
+                    IProgress<int> informeWeb = avanceWeb;
+                    ultimo = -1;
+                    try
+                    {
+                        await Task.Run(() => _link.ActualizarWeb(img.Web, (hecho, total) =>
+                        {
+                            int pct = (int)(100L * hecho / total);
+                            if (pct != ultimo) informeWeb.Report(ultimo = pct);
+                        }));
+                    }
+                    catch (Exception ex)
+                    {
+                        // El programa ya está grabado; solo falta la página.
+                        MostrarEstadoFw(string.Format(Textos.Get("fw.errorWeb"), ex.Message), true);
+                        _conectado = true;
+                        _fallos = 0;
+                        _estado.Text = string.Format(Textos.Get("panel.conectado"), puerto);
+                        Retraducir();
+                        _timer.Start();
+                        return;
+                    }
+
+                    MostrarEstadoFw(Textos.Get("fw.reiniciando"), false);
+                    vuelto = await Task.Run(() => EsperarReinicio(puerto));
+                    if (IsDisposed) return;
+                    if (!vuelto)
+                    {
+                        MostrarEstadoFw(Textos.Get("fw.hechoSinVersion"), true);
+                        _estado.Text = "";
+                        return;
+                    }
+                }
+
                 _conectado = true;
                 _fallos = 0;
                 _local = null;
@@ -371,6 +415,7 @@ namespace ASCOM.AstroK
                 Retraducir();
                 RellenarLista();
                 MostrarElegido();
+                RedConectada();
                 _timer.Start();
             }
             finally

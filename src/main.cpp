@@ -1,15 +1,22 @@
 #include <Arduino.h>
+#include <esp_log.h>
 #include "Config.h"
 #include "Cover.h"
 #include "Alnitak.h"
 #include "ManualEncoder.h"
 #include "ExternalDisplay.h"
 #include "FirmwareUpdate.h"
+#include "Settings.h"
+#include "BleLink.h"
+#include "AlpacaServer.h"
 
 /*
  * Cableado: ver Config.h. XY-MOS del panel EL en GPIO5, OLED en GPIO8/9,
  * encoder en GPIO1/3/0, servo de la tapa en GPIO6 y su jumper en GPIO4.
  * Panel electroluminiscente con su inversor de 5 V.
+ *
+ * Desde 2.0 el panel tambien se maneja por Bluetooth (mismo protocolo que
+ * por USB) y por WiFi (ASCOM Alpaca y pagina de configuracion).
  */
 
 Cover cover(PIN_SERVO);
@@ -17,6 +24,7 @@ ManualEncoder encoder;
 ExternalDisplay display;
 FirmwareUpdate updater;
 Alnitak alnitak(PIN_LED_PWM, cover, updater);
+AlpacaServer network(alnitak, cover, display);
 
 int lastBrightness = -1;
 bool lastIsOn = false;
@@ -34,11 +42,29 @@ const char* coverText() {
     }
 }
 
+// Abrir el USB reinicia el C3 y la app pregunta enseguida: durante las
+// esperas del arranque (bienvenida, WiFi) se sigue atendiendo el protocolo.
+void serviceBoot() {
+    alnitak.process();
+    cover.update();
+}
+
+void waitServing(unsigned long ms) {
+    unsigned long start = millis();
+    while (millis() - start < ms) {
+        serviceBoot();
+        network.loop();
+        delay(5);
+    }
+}
+
 void setup() {
     cover.begin();
     // Los trozos de la actualizacion de firmware llegan de 1,4 KB en 1,4 KB.
     Serial.setRxBufferSize(2048);
     Serial.begin(115200);
+    // Ni el registro de ESP-IDF (WiFi, BLE): el USB es solo del protocolo.
+    esp_log_level_set("*", ESP_LOG_NONE);
 
     alnitak.begin();
 
@@ -50,16 +76,33 @@ void setup() {
 
     encoder.begin();
     display.begin();
+    Settings::begin();
 
-    display.showWelcome("ASTROKFLAT", FW_VERSION);
-    delay(3000);
+    // Encoder pulsado al arrancar: AP aunque el WiFi este apagado o haya
+    // redes guardadas. Es la salida cuando no se sabe como llegar al equipo.
+    delay(10);
+    bool forceAP = digitalRead(PIN_ENC_SW) == LOW;
+
+    // BLE antes que la WiFi: se puede conectar mientras esta arranca.
+    if (Settings::bleEnabled()) bleLink.begin(Settings::deviceName());
+
+    display.showWelcome(forceAP ? "FORCE AP" : "ASTROKFLAT", FW_VERSION);
+    waitServing(forceAP ? 1000 : 2000);
+
+    network.setTickCallback(serviceBoot);
+    network.begin(forceAP);
+    if (network.wifiActive()) {
+        display.showWelcome("NETWORK", network.networkText());
+        waitServing(3000);
+    }
 
     display.update(alnitak.getBrightness(), encoder.getIncrement(), alnitak.isOn(), coverText());
 }
 
 void loop() {
-    // 1. Protocolo Alnitak por USB
+    // 1. Protocolo por USB y BLE, y la red
     alnitak.process();
+    network.loop();
     cover.update();
 
     // Durante una actualizacion de firmware solo se ensena el avance.
@@ -67,7 +110,7 @@ void loop() {
     if (progress >= 0) {
         static int lastProgress = -1;
         if (progress / 5 != lastProgress / 5) {
-            display.showWelcome("UPDATING", String(progress) + " %");
+            display.showWelcome(updater.isWeb() ? "WEB" : "UPDATING", String(progress) + " %");
             lastProgress = progress;
         }
         lastBrightness = -1;

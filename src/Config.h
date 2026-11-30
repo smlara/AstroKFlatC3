@@ -44,4 +44,21 @@
 #define SERVO_SPEED_US_S 300    // rampa, en us de pulso por segundo
 #define SERVO_SETTLE_MS 500     // tiempo con pulsos al llegar, antes de soltar el servo
 
+// Red (2.0). Valores de una placa con la NVS vacia; los cambia la app o la web.
+// Nombre del AP por defecto y del anuncio BLE: prefijo + 6 hex de la MAC.
+#define DEVICE_NAME_PREFIX "AstroKPanel_"
+// false: ni radio ni servidores (Alpaca, web); solo USB y BLE. Arranca sin
+// esperar al WiFi. Pulsar el encoder al arrancar levanta el AP igualmente.
+#define DEFAULT_WIFI_ENABLED true
+#define DEFAULT_WIFI_TIMEOUT_MS 1000
+#define DEFAULT_WIFI_RETRIES 10
+#define DEFAULT_WIFI_AP_PASSWORD "12345678"
+// false: no se anuncia ni acepta conexiones por Bluetooth.
+#define DEFAULT_BLE_ENABLED true
+
+// Alpaca: API en 11111, descubrimiento UDP en 32227. El puerto 80 redirige al
+// 11111, para poder escribir solo la IP en el navegador.
+#define ALPACA_PORT 11111
+#define ALPACA_DISCOVERY_PORT 32227
+
 #endif

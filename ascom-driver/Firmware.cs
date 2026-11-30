@@ -29,12 +29,39 @@ namespace ASCOM.AstroK
         public Version Version { get; private set; }
         public DateTime Fecha { get; private set; }
         public int ChipId { get; private set; }
+        /// <summary>La imagen del programa, lo que va a la partición OTA.</summary>
         public byte[] Datos { get; private set; }
+        /// <summary>La imagen LittleFS de la web (firmware 2.0), o null si el .bin no la lleva.</summary>
+        public byte[] Web { get; private set; }
+
+        // Desde 2.0 scripts/build_fw.ps1 pone la web detrás del programa y
+        // cierra con 12 bytes: tamaño del programa y de la web (uint32 little
+        // endian) y la marca "AKPK". Un .bin sin la marca es solo el programa.
+        private static readonly byte[] MarcaPaquete = { (byte)'A', (byte)'K', (byte)'P', (byte)'K' };
+        private const int TamanoCola = 12;
+
+        // Partición spiffs de la tabla por defecto del C3 (1408 KB).
+        public const int TamanoMaximoWeb = 0x160000;
 
         /// <summary>null si no vale; en claveError, la clave de Textos con el motivo.</summary>
         public static ImagenFirmware Crear(string nombre, byte[] datos, out string claveError)
         {
             claveError = null;
+            byte[] web = null;
+            if (datos != null && datos.Length > TamanoCola && TerminaEnMarca(datos))
+            {
+                int fin = datos.Length - TamanoCola;
+                long tamApp = BitConverter.ToUInt32(datos, fin);
+                long tamWeb = BitConverter.ToUInt32(datos, fin + 4);
+                if (tamApp + tamWeb != fin || tamWeb == 0 || tamWeb > TamanoMaximoWeb)
+                { claveError = "fw.errNoEsImagen"; return null; }
+                web = new byte[tamWeb];
+                Buffer.BlockCopy(datos, (int)tamApp, web, 0, (int)tamWeb);
+                var app = new byte[tamApp];
+                Buffer.BlockCopy(datos, 0, app, 0, (int)tamApp);
+                datos = app;
+            }
+
             Match m = PatronNombre.Match(nombre ?? "");
             DateTime fecha;
             if (!m.Success || !DateTime.TryParseExact(m.Groups[3].Value + m.Groups[4].Value + m.Groups[5].Value, "yyyyMMdd",
@@ -52,8 +79,16 @@ namespace ASCOM.AstroK
                 Version = Version.Parse(m.Groups[2].Value),
                 Fecha = fecha,
                 ChipId = datos[12] | (datos[13] << 8),
-                Datos = datos
+                Datos = datos,
+                Web = web
             };
+        }
+
+        private static bool TerminaEnMarca(byte[] datos)
+        {
+            for (int i = 0; i < MarcaPaquete.Length; i++)
+                if (datos[datos.Length - MarcaPaquete.Length + i] != MarcaPaquete[i]) return false;
+            return true;
         }
     }
 
