@@ -106,6 +106,8 @@
   "red.apPass": "Password:",
   "red.timeout": "Time per attempt (ms):",
   "red.vueltas": "Rounds over the list:",
+  "red.potencia": "WiFi power on network:",
+  "red.potenciaAp": "on access point:",
   "red.nota": "Network changes apply after a reboot. Over USB the panel always answers, with or without a network: if it cannot be reached over WiFi, connect it by USB and check the settings here.",
   "red.recargar": "Reload",
   "red.fabrica": "Factory reset",

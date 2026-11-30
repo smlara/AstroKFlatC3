@@ -81,10 +81,11 @@ void AlpacaServer::startWifi(bool forceAP)
     WiFi.setHostname(Settings::deviceName().c_str());
     WiFi.mode(WIFI_STA);
     // El SuperMini C3 no emite bien a potencia alta (antena junto al
-    // cristal). Medido en placa: a 15 dBm o mas la estacion no conecta; a
-    // 8,5 dBm conecta sin perdidas; el AP se ve seguro a 5 dBm. Claves
-    // ocultas tx_power y ap_tx_power, en cuartos de dBm (34 = 8,5 dBm).
-    wifi_power_t txPower = (wifi_power_t)(int)(wifi["tx_power"] | (int)WIFI_POWER_8_5dBm);
+    // cristal). Medido en placa: a 15 dBm o mas la estacion no conecta, a
+    // 8,5 dBm unas veces si y otras no, a 7 y 5 dBm siempre; el AP se ve
+    // seguro a 5 dBm. Claves tx_power y ap_tx_power (app y web), en cuartos
+    // de dBm (28 = 7 dBm).
+    wifi_power_t txPower = (wifi_power_t)(int)(wifi["tx_power"] | (int)WIFI_POWER_7dBm);
     wifi_power_t apTxPower = (wifi_power_t)(int)(wifi["ap_tx_power"] | (int)WIFI_POWER_5dBm);
     WiFi.setTxPower(txPower);
 

@@ -121,6 +121,15 @@
                     <label for="wifi_retries" data-i18n="wifiRetries">Rounds over the list:</label>
                     <input type="number" id="wifi_retries" min="1" max="100">
                 </div>
+                <div class="form-group">
+                    <label for="wifi_tx_power" data-i18n="wifiTxPower">WiFi power on network:</label>
+                    <select id="wifi_tx_power" class="tx-power"></select>
+                </div>
+                <div class="form-group">
+                    <label for="wifi_ap_tx_power" data-i18n="wifiApTxPower">WiFi power on access point:</label>
+                    <select id="wifi_ap_tx_power" class="tx-power"></select>
+                </div>
+                <p class="hint-text" data-i18n="txPowerHelp">The ESP32-C3 SuperMini fails at high power: if it does not connect, lower it.</p>
             </details>
 
             <button class="btn-primary margin-top-20" onclick="saveWifi()" data-i18n="saveReboot">SAVE AND REBOOT</button>

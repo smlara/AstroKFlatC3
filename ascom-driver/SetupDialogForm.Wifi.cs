@@ -33,6 +33,14 @@ namespace ASCOM.AstroK
         private readonly TextBox _apPass = new TextBox();
         private readonly NumericUpDown _timeout = new NumericUpDown { Minimum = 100, Maximum = 60000, Increment = 100, Value = 1000 };
         private readonly NumericUpDown _vueltas = new NumericUpDown { Minimum = 1, Maximum = 100, Value = 10 };
+        private readonly ComboBox _potencia = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly ComboBox _potenciaAp = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+
+        // Potencias de emisión del ESP32 (wifi_power_t), en cuartos de dBm. El SuperMini
+        // C3 falla a potencia alta: por defecto 7 dBm en la red y 5 dBm en el AP.
+        private static readonly int[] Potencias = { 78, 68, 60, 52, 44, 34, 28, 20, 8 };
+        private const int PotenciaDefecto = 28;
+        private const int PotenciaApDefecto = 20;
         private readonly Button _recargar = new Button { Tag = "red.recargar" };
         private readonly Button _fabrica = new Button { Tag = "red.fabrica" };
         private readonly Button _guardarRed = new Button { Tag = "red.guardar" };
@@ -63,7 +71,7 @@ namespace ASCOM.AstroK
             _btnPin.Click += async (o, e) => await GestionarPin();
 
             var rotuloRedes = new Label { Tag = "red.redes", Location = new Point(10, 68), Size = new Size(456, 18) };
-            _redes.SetBounds(10, 88, 374, 132);
+            _redes.SetBounds(10, 88, 374, 104);
             _redes.AllowUserToResizeRows = false;
             _redes.RowHeadersVisible = false;
             _redes.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
@@ -82,7 +90,7 @@ namespace ASCOM.AstroK
             };
 
             var grupoAp = new GroupBox { Tag = "red.apTitulo" };
-            grupoAp.SetBounds(6, 226, 464, 84);
+            grupoAp.SetBounds(6, 196, 464, 114);
             var rotuloNombre = new Label { Tag = "red.apNombre", Location = new Point(8, 24), Size = new Size(62, 20) };
             _apNombre.SetBounds(72, 21, 150, 24);
             var rotuloPass = new Label { Tag = "red.apPass", Location = new Point(232, 24), Size = new Size(76, 20) };
@@ -91,8 +99,19 @@ namespace ASCOM.AstroK
             _timeout.SetBounds(150, 52, 72, 24);
             var rotuloVueltas = new Label { Tag = "red.vueltas", Location = new Point(232, 55), Size = new Size(140, 20) };
             _vueltas.SetBounds(374, 52, 60, 24);
+            var rotuloPotencia = new Label { Tag = "red.potencia", Location = new Point(8, 85), Size = new Size(140, 20) };
+            _potencia.SetBounds(150, 82, 80, 24);
+            var rotuloPotenciaAp = new Label { Tag = "red.potenciaAp", Location = new Point(240, 85), Size = new Size(132, 20) };
+            _potenciaAp.SetBounds(374, 82, 80, 24);
+            foreach (int q in Potencias)
+            {
+                string texto = (q / 4.0).ToString("0.#") + " dBm";
+                _potencia.Items.Add(texto);
+                _potenciaAp.Items.Add(texto);
+            }
             grupoAp.Controls.AddRange(new Control[] {
-                rotuloNombre, _apNombre, rotuloPass, _apPass, rotuloTimeout, _timeout, rotuloVueltas, _vueltas });
+                rotuloNombre, _apNombre, rotuloPass, _apPass, rotuloTimeout, _timeout, rotuloVueltas, _vueltas,
+                rotuloPotencia, _potencia, rotuloPotenciaAp, _potenciaAp });
 
             var nota = new Label { Tag = "red.nota", ForeColor = SystemColors.GrayText };
             nota.SetBounds(10, 314, 456, 36);
@@ -126,7 +145,8 @@ namespace ASCOM.AstroK
         {
             bool listo = _conectado && _link.TieneRed && _config != null && !_ocupado && !_grabando && !_leyendoRed;
             foreach (Control c in new Control[] { _chkWifi, _chkBle, _redes, _subir, _bajar, _quitar,
-                                                   _apNombre, _apPass, _timeout, _vueltas, _fabrica, _guardarRed })
+                                                   _apNombre, _apPass, _timeout, _vueltas, _potencia, _potenciaAp,
+                                                   _fabrica, _guardarRed })
                 c.Enabled = listo;
             _recargar.Enabled = _conectado && _link.TieneRed && !_ocupado && !_grabando && !_leyendoRed;
             // El PIN se ve y se cambia solo por USB: quien tiene el cable tiene el equipo delante.
@@ -198,6 +218,8 @@ namespace ASCOM.AstroK
             _apPass.Text = Convert.ToString(Valor(wifi, "ap_password", ""));
             _timeout.Value = Acotar(_timeout, Convert.ToInt32(Valor(wifi, "timeout_ms", 1000)));
             _vueltas.Value = Acotar(_vueltas, Convert.ToInt32(Valor(wifi, "retries", 10)));
+            _potencia.SelectedIndex = IndicePotencia(Convert.ToInt32(Valor(wifi, "tx_power", PotenciaDefecto)));
+            _potenciaAp.SelectedIndex = IndicePotencia(Convert.ToInt32(Valor(wifi, "ap_tx_power", PotenciaApDefecto)));
 
             _redes.Rows.Clear();
             var redes = Valor(wifi, "networks", null) as ArrayList;
@@ -245,6 +267,8 @@ namespace ASCOM.AstroK
             wifi["ap_password"] = pass;
             wifi["timeout_ms"] = (int)_timeout.Value;
             wifi["retries"] = (int)_vueltas.Value;
+            wifi["tx_power"] = Potencias[Math.Max(0, _potencia.SelectedIndex)];
+            wifi["ap_tx_power"] = Potencias[Math.Max(0, _potenciaAp.SelectedIndex)];
             var redes = new List<object>();
             foreach (DataGridViewRow fila in _redes.Rows)
             {
@@ -417,6 +441,15 @@ namespace ASCOM.AstroK
         {
             object v;
             return d != null && d.TryGetValue(clave, out v) && v != null ? v : porDefecto;
+        }
+
+        // La potencia guardada, o la más cercana de la lista si es otra.
+        private static int IndicePotencia(int cuartos)
+        {
+            int mejor = 0;
+            for (int i = 1; i < Potencias.Length; i++)
+                if (Math.Abs(Potencias[i] - cuartos) < Math.Abs(Potencias[mejor] - cuartos)) mejor = i;
+            return mejor;
         }
 
         private static decimal Acotar(NumericUpDown control, int valor)

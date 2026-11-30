@@ -5,8 +5,8 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("AstroK Panel")]
 [assembly: AssemblyDescription("ASCOM ICoverCalibratorV1 driver for the AstroK flat panel, over USB or Bluetooth")]
 [assembly: AssemblyProduct("AstroK")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 
 // El registro COM lo hacen los atributos de la clase CoverCalibrator.
 [assembly: ComVisible(false)]

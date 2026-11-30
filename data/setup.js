@@ -256,6 +256,24 @@ function addNetwork(ssid = "", pass = "") {
     document.getElementById("networks-container").appendChild(row);
 }
 
+// Potencias del ESP32 (wifi_power_t) en cuartos de dBm. El SuperMini C3 falla
+// a potencia alta: por defecto 7 dBm en la red y 5 dBm en el AP.
+const TX_POWERS = [78, 68, 60, 52, 44, 34, 28, 20, 8];
+
+function fillTxPower(id, value) {
+    const sel = document.getElementById(id);
+    sel.innerHTML = "";
+    let best = TX_POWERS[0];
+    TX_POWERS.forEach(q => { if (Math.abs(q - value) < Math.abs(best - value)) best = q; });
+    TX_POWERS.forEach(q => {
+        const o = document.createElement("option");
+        o.value = q;
+        o.textContent = (q / 4).toLocaleString(document.documentElement.lang || undefined) + " dBm";
+        o.selected = q === best;
+        sel.appendChild(o);
+    });
+}
+
 function showConfig() {
     const wifi = config.wifi || {};
     document.getElementById("wifi_enabled").checked = wifi.enabled !== false;
@@ -264,6 +282,8 @@ function showConfig() {
     document.getElementById("ap_password").value = wifi.ap_password || "";
     document.getElementById("wifi_timeout").value = wifi.timeout_ms || 1000;
     document.getElementById("wifi_retries").value = wifi.retries || 10;
+    fillTxPower("wifi_tx_power", wifi.tx_power ?? 28);
+    fillTxPower("wifi_ap_tx_power", wifi.ap_tx_power ?? 20);
     document.getElementById("networks-container").innerHTML = "";
     (wifi.networks || []).forEach(n => addNetwork(n.ssid, n.password));
 }
@@ -285,6 +305,8 @@ async function saveWifi() {
         ap_password: pass,
         timeout_ms: parseInt(document.getElementById("wifi_timeout").value) || 1000,
         retries: parseInt(document.getElementById("wifi_retries").value) || 10,
+        tx_power: parseInt(document.getElementById("wifi_tx_power").value) || 28,
+        ap_tx_power: parseInt(document.getElementById("wifi_ap_tx_power").value) || 20,
         networks
     });
     const ble = Object.assign({}, config.ble || {}, { enabled: document.getElementById("ble_enabled").checked });

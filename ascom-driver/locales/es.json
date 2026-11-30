@@ -106,6 +106,8 @@
   "red.apPass": "Contraseña:",
   "red.timeout": "Tiempo por intento (ms):",
   "red.vueltas": "Vueltas a la lista:",
+  "red.potencia": "Potencia WiFi en red:",
+  "red.potenciaAp": "en punto de acceso:",
   "red.nota": "Los cambios de red se aplican al reiniciar. Por USB el panel contesta siempre, haya red o no: si no se llega a él por WiFi, conéctalo por USB y revisa aquí la configuración.",
   "red.recargar": "Recargar",
   "red.fabrica": "Valores de fábrica",
