@@ -17,12 +17,13 @@ void Alnitak::begin() {
 
 void Alnitak::process()
 {
-    // Sin bloqueo: acumula hasta '\n' y entonces interpreta ">Cdatos".
+    // Sin bloqueo: acumula hasta fin de linea y entonces interpreta ">Cdatos".
+    // Alnitak termina las ordenes con CR; los drivers AstroK, con LF. Valen
+    // los dos (y CRLF): la linea vacia que deja el LF tras un CR se descarta.
     while (Serial.available() > 0)
     {
         char c = Serial.read();
-        if (c == '\r') continue;
-        if (c == '\n') {
+        if (c == '\r' || c == '\n') {
             _line[_len] = '\0';
             if (_len >= 2 && _line[0] == '>') {
                 processCommand(_line[1], _line + 2);
